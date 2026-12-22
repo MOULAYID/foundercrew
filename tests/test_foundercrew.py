@@ -182,15 +182,14 @@ class McpTests(unittest.TestCase):
 class RestTests(unittest.TestCase):
     def setUp(self):
         self.home = make_home()
+        self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
         from foundercrew.server import make_handler
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.home))
+        self.addCleanup(self.server.server_close)
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
-
-    def tearDown(self):
-        self.server.shutdown()
-        shutil.rmtree(self.home, ignore_errors=True)
+        self.addCleanup(self.server.shutdown)
 
     def _get(self, path):
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}") as r:
