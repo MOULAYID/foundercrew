@@ -7,6 +7,7 @@
 **Give one goal to a manager. Named AI employees hand the work to each other,
 pause for your approval where it matters, and deliver one finished result.**
 
+[![Tests](https://github.com/MOULAYID/foundercrew/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/MOULAYID/foundercrew/actions/workflows/tests.yml?query=branch%3Amain)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Zero dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](#quickstart)
