@@ -338,14 +338,16 @@ function renderDetail(task){
     return;
   }
   const steps = topoSort(Array.isArray(task.steps) ? task.steps : []);
+  const stepsById = new Map(steps.map(step => [step.id, step]));
   const totals = task.totals || {};
   let graph = "";
-  steps.forEach((step, i) => {
-    if (i > 0){
-      const prev = steps[i - 1];
-      const handoff = prev.owner && step.owner && prev.owner !== step.owner
-        ? `@${esc(prev.owner)} hands off to @${esc(step.owner)}`
-        : `@${esc(step.owner || "?")} continues`;
+  steps.forEach(step => {
+    for (const id of step.depends_on || []){
+      const source = stepsById.get(id);
+      if (!source?.owner || !step.owner) continue;
+      const handoff = source.owner !== step.owner
+        ? `@${esc(source.owner)} hands off to @${esc(step.owner)}`
+        : `@${esc(step.owner)} continues`;
       graph += `<div class="arrow"><span class="line"></span><span>${handoff}</span></div>`;
     }
     graph += stepNode(step, task);
