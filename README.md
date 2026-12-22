@@ -89,6 +89,12 @@ export FOUNDERCREW_MODEL="your-model-name"
 export ANTHROPIC_API_KEY="sk-ant-..."
 export FOUNDERCREW_MODEL="your-model-name"
 
+# …or Gemini (tested live, Dec 2026 — full marketing goal, approval gate,
+#    ~21k tokens in / ~12k out)
+export FOUNDERCREW_API_KEY="your-gemini-key"
+export FOUNDERCREW_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai"
+export FOUNDERCREW_MODEL="gemini-flash-latest"
+
 python -m foundercrew run --crew launch \
   "Plan the launch of our invoicing tool for small studios"
 ```
