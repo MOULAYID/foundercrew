@@ -67,8 +67,8 @@ python -m foundercrew run --crew marketing \
 # 3. See the task graph, handoffs, and status
 python -m foundercrew tasks
 
-# 4. Approve (or reject) anything paused at an approval gate
-python -m foundercrew approve FC-0003
+# 4. Approve the task code and step printed by run (example for a fresh workspace)
+python -m foundercrew approve FC-0001 --step publish-pack
 
 # 5. Open the local dashboard
 python -m foundercrew serve
@@ -108,27 +108,21 @@ demo, so you never mistake a canned example for real model work.
 $ python -m foundercrew run --crew marketing \
     "Launch a landing page campaign for a budgeting app for freelancers"
 
-  Goal received by Maya, Marketing Manager
-  └─ Manager decomposed it into 4 tasks:
+  FC-0001 — crew 'marketing' on it
+    @strategist hands off the strategy brief to @copywriter and @seo
+    @copywriter and @seo hand off their drafts to @reviewer
+    @reviewer hands off the review to @marketing-manager
 
-  FC-0001  strategist   Positioning & campaign brief          ✓ done
-              │  handoff: brief.md ──────────────┐
-              │  handoff: brief.md ────┐         │
-  FC-0002  copywriter   Landing page copy  ◀──────┘         │
-  FC-0003  seo          Keywords & meta    ◀────────────────┘
-              │  handoff: copy + keywords
-  FC-0004  reviewer     Review & final polish
-              │
-              ✋ APPROVAL GATE — publish-ready package needs your sign-off
-                 $ python -m foundercrew approve FC-0004
-              │
-  📦 Deliverable: campaign package (brief, landing copy, SEO pack,
-     reviewer notes) — assembled and checked by the manager
+  ⏸ FC-0001 is waiting for your approval before 'Final campaign pack ready to publish' (@marketing-manager).
+
+$ python -m foundercrew approve FC-0001 --step publish-pack
+
+  DELIVERABLE (FC-0001)
 ```
 
-Every task gets a code (`FC-0001`, `FC-0002`, …), a status, an owner, its
-inputs and outputs, and per-task token/cost tracking — all kept in a full
-history on your disk.
+Every goal run gets a task code (`FC-0001`, `FC-0002`, …). Its steps record
+their owners, statuses, inputs, outputs, and token and cost totals in the
+workspace history.
 
 > The run above is illustrative. In demo mode the same graph executes with
 > deterministic, clearly-labelled demo outputs instead of model calls.
@@ -171,8 +165,8 @@ Steps flagged as risky or outward-facing pause the graph and wait for you:
 
 ```bash
 python -m foundercrew tasks            # see what's waiting
-python -m foundercrew approve FC-0004  # let it proceed
-python -m foundercrew approve FC-0004 --reject   # send it back
+python -m foundercrew approve FC-0001  # use the waiting task's code
+python -m foundercrew reject FC-0001   # or reject it
 ```
 
 Nothing gated runs until you say so. Approving is one command (or one

@@ -16,6 +16,7 @@ import argparse
 import json
 import shutil
 import sys
+from io import TextIOWrapper
 from pathlib import Path
 
 from . import __version__
@@ -423,6 +424,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.func is not cmd_mcp and isinstance(sys.stdout, TextIOWrapper):
+        # Keep the caller's encoding, escaping characters it cannot represent.
+        sys.stdout.reconfigure(errors="backslashreplace")
     home = resolve_home(getattr(args, "home", None))
     try:
         return args.func(args, home)
