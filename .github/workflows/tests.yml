@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python-version: ['3.11', '3.14']
+
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests and fail on resource warnings
+        shell: pwsh
+        run: |
+          python -X tracemalloc=5 -W error::ResourceWarning -m unittest discover -s tests 2>&1 |
+            Tee-Object -Variable testOutput
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Finalizers can report ResourceWarning as unraisable without a failing exit code.
+          if ($testOutput -match 'ResourceWarning:') {
+            throw 'The test suite emitted a ResourceWarning.'
+          }

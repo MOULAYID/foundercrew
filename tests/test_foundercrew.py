@@ -195,6 +195,11 @@ class RestTests(unittest.TestCase):
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}") as r:
             return r.status, json.loads(r.read())
 
+    def test_cleanup_closes_listening_socket(self):
+        self.assertNotEqual(self.server.socket.fileno(), -1)
+        self.doCleanups()
+        self.assertEqual(self.server.socket.fileno(), -1)
+
     def test_rest_smoke(self):
         status, crews = self._get("/v1/crews")
         self.assertEqual(status, 200)
