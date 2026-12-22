@@ -1,0 +1,51 @@
+{
+  "name": "research",
+  "description": "A research team for decisions a solo founder cannot afford to guess: evidence gathered from primary sources, graded for quality, and synthesised into a decision memo with confidence stated honestly — approved by the founder before it is shared.",
+  "manager": "research-manager",
+  "members": [
+    "research-manager",
+    "researcher",
+    "analyst",
+    "synthesizer"
+  ],
+  "steps": [
+    {
+      "id": "research",
+      "title": "Gather evidence",
+      "owner": "researcher",
+      "depends_on": [],
+      "instruction": "For this goal: {goal}. Gather the evidence using your source-triage skill. Frame the work around the decision this goal implies — the options, including doing nothing, and what finding would change the founder's current leaning — then gather broadly before deeply, preferring primary sources and first-hand accounts, and actively seeking disconfirming evidence. Output format: findings grouped by claim, each with source, author, date, first-hand-or-reported status, exact figures with their definitions, corroboration or contradiction noted, plus a short section on where sources agree, where they conflict, and what you could not find. This is the first step, so there are no handoff inputs yet — your findings become the handoff input Ingrid (analyst) grades, so provenance matters as much as content; never present a conclusion as a finding.",
+      "requires_approval": false
+    },
+    {
+      "id": "analysis",
+      "title": "Grade and analyse evidence",
+      "owner": "analyst",
+      "depends_on": [
+        "research"
+      ],
+      "instruction": "For this goal: {goal}. Grade and analyse the evidence using your evidence-grading skill. Use the handoff input from the previous step — Felix's findings grouped by claim with their provenance — and grade every load-bearing claim Strong, Moderate, Weak, or Unsupported with a one-line reason. Output format: the graded claim table with caveats that must travel with each figure, conflicts reconciled by checking definitions, populations, dates, and incentives, single-source dependencies listed, the unknowns that matter ranked with the cheapest way to resolve each, and an explicit statement of what the evidence cannot tell us. If Felix's gathering has a hole that matters, name the specific gap rather than papering over it.",
+      "requires_approval": false
+    },
+    {
+      "id": "synthesis",
+      "title": "Decision memo",
+      "owner": "synthesizer",
+      "depends_on": [
+        "analysis"
+      ],
+      "instruction": "For this goal: {goal}. Write the decision memo using your decision-memo skill. Use the handoff input from the previous step — Ingrid's graded claims, reconciled conflicts, and ranked unknowns — and calibrate every conclusion to its grade: strong evidence gets direct language, weak evidence gets flagged, unsupported claims are excluded from the reasoning. Output format: answer-first memo with the recommendation and confidence in the first paragraph, the flip condition (what would change the recommendation), the load-bearing findings with grades and sources, options considered including doing nothing with cost/time/reversibility trade-offs, what we do not know, and a dated source list showing disagreements. If the evidence cannot support a recommendation, say so and propose the cheapest next evidence to gather.",
+      "requires_approval": false
+    },
+    {
+      "id": "shareable-report",
+      "title": "Shareable report for approval",
+      "owner": "research-manager",
+      "depends_on": [
+        "synthesis"
+      ],
+      "instruction": "For this goal: {goal}. Prepare the final shareable report for founder approval. Use the handoff inputs from the previous steps — David's decision memo built on Ingrid's graded evidence and Felix's sourced findings — and check that the headline answers the decision question, confidence matches the evidence grades, caveats travel with every figure, and any sensitive material (unverified competitor claims, internal figures) is flagged or removed before sharing. Output format: the shareable report in Markdown, preceded by a three-line approval summary for the founder — the answer, the confidence, and the recommended next step — plus a note on exactly who it is intended to be shared with. This step requires founder approval because the report will be shared beyond the crew; nothing is sent or published until the founder approves it.",
+      "requires_approval": true
+    }
+  ]
+}

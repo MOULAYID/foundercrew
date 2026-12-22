@@ -1,0 +1,351 @@
+<div align="center">
+
+# FounderCrew
+
+### One founder. A crew that manages itself.
+
+**Give one goal to a manager. Named AI employees hand the work to each other,
+pause for your approval where it matters, and deliver one finished result.**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
+[![Zero dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](#quickstart)
+[![Local-first](https://img.shields.io/badge/local--first-your--machine%2C--your--key-purple.svg)](#privacy--local-first)
+
+[Website](https://moulayid.github.io/foundercrew) ·
+[GitHub](https://github.com/MOULAYID/foundercrew) ·
+[Contributing](CONTRIBUTING.md)
+
+</div>
+
+---
+
+Most "AI employee" apps give you a roster of agents and leave the managing
+to you: you brief each one, copy outputs between them, check the work, and
+assemble the result yourself.
+
+FounderCrew flips that. You hire a **crew** — a ready-made business
+department led by a **manager employee**. You state one goal. The manager
+breaks it into a task graph, assigns each step to a named employee, those
+employees **hand their outputs to each other**, risky steps **pause for
+your approval**, and the manager reviews everything and delivers **one
+final deliverable**.
+
+- 🧑‍🤝‍🧑 **Named employees, not anonymous prompts** — every employee is a
+  folder of editable files (`IDENTITY.md`, `SOUL.md`, `MEMORY.md`, `skills/`)
+- 🔀 **Real handoffs** — a strategist's brief becomes the copywriter's and
+  SEO specialist's input; their drafts become the reviewer's input
+- 🧭 **A manager in the loop** — decomposes the goal, assigns work, reviews
+  outputs, and assembles the deliverable
+- ✋ **Approval gates** — steps that need a human decision pause until you
+  approve or reject them
+- 🔑 **Any model, your key** — OpenAI-compatible endpoints (OpenAI,
+  Gemini-compatible, Ollama, LM Studio) or Anthropic
+- 🎭 **Demo mode, no key required** — a built-in deterministic demo lets you
+  run the whole flow before spending a cent (outputs are labelled demo)
+- 🏠 **Local-first, zero dependencies** — Python 3.11+ standard library only.
+  Clone and run. Your tasks, history, and keys stay on your machine
+- 🖥️ **Four interfaces** — CLI, local dashboard, MCP server for
+  Claude Code / Cursor / Codex, and a REST `/v1` API
+- 📜 **MIT licensed** — use it commercially, fork it, build on it
+
+## Quickstart
+
+60 seconds, no API key, no `pip install`:
+
+```bash
+git clone https://github.com/MOULAYID/foundercrew.git
+cd foundercrew
+
+# 1. Initialise your workspace (crews, employees, local data/)
+python -m foundercrew init
+
+# 2. Run a goal in demo mode — no key needed, outputs labelled "demo"
+python -m foundercrew run --crew marketing \
+  "Launch a landing page campaign for a budgeting app for freelancers"
+
+# 3. See the task graph, handoffs, and status
+python -m foundercrew tasks
+
+# 4. Approve (or reject) anything paused at an approval gate
+python -m foundercrew approve FC-0003
+
+# 5. Open the local dashboard
+python -m foundercrew serve
+```
+
+### Then bring your own model
+
+Demo mode proves the flow. For real work, point FounderCrew at any model
+with your own API key:
+
+```bash
+# OpenAI-compatible (OpenAI, Gemini-compatible, Ollama, LM Studio, …)
+export FOUNDERCREW_API_KEY="sk-..."
+export FOUNDERCREW_BASE_URL="https://api.openai.com/v1"   # or your local endpoint
+export FOUNDERCREW_MODEL="your-model-name"
+
+# …or Anthropic
+export ANTHROPIC_API_KEY="sk-ant-..."
+export FOUNDERCREW_MODEL="your-model-name"
+
+python -m foundercrew run --crew launch \
+  "Plan the launch of our invoicing tool for small studios"
+```
+
+No key set? FounderCrew falls back to demo mode and labels every output as
+demo, so you never mistake a canned example for real model work.
+
+## One goal, start to finish
+
+```text
+$ python -m foundercrew run --crew marketing \
+    "Launch a landing page campaign for a budgeting app for freelancers"
+
+  Goal received by Maya, Marketing Manager
+  └─ Manager decomposed it into 4 tasks:
+
+  FC-0001  strategist   Positioning & campaign brief          ✓ done
+              │  handoff: brief.md ──────────────┐
+              │  handoff: brief.md ────┐         │
+  FC-0002  copywriter   Landing page copy  ◀──────┘         │
+  FC-0003  seo          Keywords & meta    ◀────────────────┘
+              │  handoff: copy + keywords
+  FC-0004  reviewer     Review & final polish
+              │
+              ✋ APPROVAL GATE — publish-ready package needs your sign-off
+                 $ python -m foundercrew approve FC-0004
+              │
+  📦 Deliverable: campaign package (brief, landing copy, SEO pack,
+     reviewer notes) — assembled and checked by the manager
+```
+
+Every task gets a code (`FC-0001`, `FC-0002`, …), a status, an owner, its
+inputs and outputs, and per-task token/cost tracking — all kept in a full
+history on your disk.
+
+> The run above is illustrative. In demo mode the same graph executes with
+> deterministic, clearly-labelled demo outputs instead of model calls.
+
+## The crews
+
+Ready-made departments, each led by a manager employee:
+
+| Crew | Manager leads | Role chain | Good for |
+| --- | --- | --- | --- |
+| **Marketing** | Marketing Manager | strategist → copywriter + seo → reviewer | Campaigns, landing pages, content |
+| **Launch** | Launch Manager | researcher → positioning → launch-writer → ops | Product launches, announcements |
+| **Research** | Research Manager | researcher → analyst → synthesizer | Market scans, competitor briefs, reports |
+
+The `+` matters: in the Marketing crew the copywriter and SEO specialist
+work **in parallel** from the same brief, then both hand off to the
+reviewer. Crews are data, not code — add your own (see
+[CONTRIBUTING.md](CONTRIBUTING.md)).
+
+## How it works
+
+### The manager
+
+Each crew's manager employee receives your goal and decomposes it into a
+task graph: which employees do what, in what order, with which inputs.
+When the work comes back, the manager reviews it against the goal and
+assembles the final deliverable. You manage one goal; the manager manages
+the crew.
+
+### Handoffs
+
+An employee's output becomes the next employee's input — explicitly, as a
+named artifact in the task history, not as copy-paste in a chat window.
+Parallel branches (copywriter + SEO) fan out from one handoff and join
+again at the reviewer. You can inspect every handoff after the fact.
+
+### Approval gates
+
+Steps flagged as risky or outward-facing pause the graph and wait for you:
+
+```bash
+python -m foundercrew tasks            # see what's waiting
+python -m foundercrew approve FC-0004  # let it proceed
+python -m foundercrew approve FC-0004 --reject   # send it back
+```
+
+Nothing gated runs until you say so. Approving is one command (or one
+click in the dashboard, one tool call over MCP, one request over REST).
+
+### Costs and history
+
+Each task records the model used and its token/cost usage, so you can see
+exactly what a goal cost and which step spent it. The full history —
+goals, task graphs, handoffs, approvals, deliverables — lives on disk in
+your workspace, not in someone else's cloud.
+
+## Employees are files
+
+No database, no proprietary format. An employee is a folder you can read,
+edit, diff, and version with git:
+
+```text
+employees/
+  marketing-manager/
+    IDENTITY.md     # name, role, crew, responsibilities
+    SOUL.md         # voice, judgement, working style
+    MEMORY.md       # what this employee remembers between goals
+    skills/         # skill notes the employee draws on
+      campaign-briefs.md
+```
+
+Want a blunter reviewer or a strategist who always thinks in funnels?
+Edit the Markdown. Want a new hire? Copy a folder, change the files, add
+the handle to a crew. That's the whole hiring process.
+
+## Use it from your editor (MCP)
+
+FounderCrew ships an MCP server, so Claude Code, Cursor, Codex, and other
+MCP clients can hand goals to your crews and check on them:
+
+```json
+{
+  "mcpServers": {
+    "foundercrew": {
+      "command": "python",
+      "args": ["-m", "foundercrew", "mcp"],
+      "cwd": "/path/to/foundercrew"
+    }
+  }
+}
+```
+
+Then ask your coding assistant to run a goal with a crew, list tasks, or
+approve a gated step — the same task graph, the same approval gates.
+
+## CLI reference
+
+| Command | What it does |
+| --- | --- |
+| `python -m foundercrew init` | Initialise the workspace: crews, employees, local data |
+| `python -m foundercrew run --crew <crew> "<goal>"` | Give a goal to a crew's manager and run the graph |
+| `python -m foundercrew tasks` | List tasks: codes, owners, status, cost |
+| `python -m foundercrew approve <FC-code>` | Approve a gated task (`--reject` to send it back) |
+| `python -m foundercrew serve` | Start the local dashboard |
+| `python -m foundercrew mcp` | Start the MCP server (stdio) for editor clients |
+
+Run any command with `--help` for its options.
+
+## REST API
+
+`serve` also exposes a small REST API under `/v1`, for scripts and other
+tools:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /v1/goals` | Submit a goal to a crew |
+| `GET /v1/tasks` | List tasks and their status |
+| `GET /v1/tasks/<FC-code>` | One task: owner, handoffs, cost, output |
+| `POST /v1/tasks/<FC-code>/approve` | Approve a gated task |
+| `POST /v1/tasks/<FC-code>/reject` | Reject a gated task |
+| `GET /v1/crews` | List crews and their employees |
+
+The API binds locally by default — it's your machine, your crew.
+
+## Providers & environment
+
+| Variable | Used for |
+| --- | --- |
+| `FOUNDERCREW_API_KEY` | Key for any OpenAI-compatible endpoint |
+| `FOUNDERCREW_BASE_URL` | Endpoint URL (OpenAI, Gemini-compatible, Ollama, LM Studio, …) |
+| `FOUNDERCREW_MODEL` | Model name for the OpenAI-compatible provider |
+| `ANTHROPIC_API_KEY` | Anthropic API key |
+| `FOUNDERCREW_PROVIDER` | Force `demo`, `openai`, or `anthropic` (default: auto-detect from keys) |
+| `FOUNDERCREW_MODEL` | Anthropic model name |
+
+No key configured → deterministic demo mode, outputs labelled demo.
+Keys are read from your environment and never leave your machine except
+to call the provider you configured.
+
+## Privacy & local-first
+
+- **Your machine is the server.** Tasks, history, employee memory, and
+  deliverables are plain files in your workspace.
+- **Your key, your provider.** Model calls go directly from your machine
+  to the endpoint you chose — including a fully local model via Ollama or
+  LM Studio, in which case nothing leaves the machine at all.
+- **No account, no telemetry pitch.** Clone it, run it, read every line —
+  it's Python standard library only, so there is no dependency tree to
+  audit.
+
+## Architecture
+
+```text
+            ┌─────────────┐   ┌──────────────┐   ┌─────────────┐
+  you ────▶ │     CLI     │   │  Dashboard   │   │ MCP / REST  │
+            └──────┬──────┘   └──────┬───────┘   └──────┬──────┘
+                   └─────────────────┼──────────────────┘
+                                     ▼
+                          ┌────────────────────┐
+                          │   Manager employee │  goal → task graph
+                          └─────────┬──────────┘
+                    handoffs        ▼        approval gates ✋ you
+              strategist ──▶ copywriter ──┐
+                        └──▶ seo ─────────┴──▶ reviewer ──▶ 📦 deliverable
+                                     │
+              ┌──────────────────────┼──────────────────────┐
+              ▼                      ▼                      ▼
+        employees/ (files)     data/ (history,      provider (your key):
+        IDENTITY/SOUL/         tasks, costs)        OpenAI-compatible /
+        MEMORY/skills                               Anthropic / demo
+```
+
+One Python package, standard library only. Interfaces are thin layers
+over the same engine, so a goal started from the CLI can be approved from
+the dashboard or over MCP.
+
+## Roadmap
+
+- [ ] More ready-made crews (sales outreach, support, finance ops, …)
+- [ ] Scheduled / recurring goals ("every Monday, brief me on competitors")
+- [ ] Approval gates in Slack and Telegram
+- [ ] A crew marketplace: share and install community crews as folders
+- [ ] Richer per-employee memory across goals
+
+## FAQ
+
+**Is this just multi-agent chat with extra steps?**
+No. There's no free-form group chat: the manager builds an explicit task
+graph, handoffs are named artifacts, gated steps wait for you, and you get
+one reviewed deliverable with a cost breakdown.
+
+**Do I need an API key to try it?**
+No. Demo mode runs the full flow deterministically with no key, and every
+demo output is labelled as demo. Add a key when you want real model work.
+
+**Which models work?**
+Anything behind an OpenAI-compatible endpoint (OpenAI, Gemini-compatible
+endpoints, Ollama, LM Studio, and similar) or Anthropic. Local models
+mean fully offline, fully private runs.
+
+**How is this different from other AI-employee apps?**
+In most employee apps, employees wait for you to brief, sequence, and
+check each one. In FounderCrew, a manager employee decomposes your goal
+and the crew hands work to each other; you only step in at approval
+gates. It's also open source under MIT, local-first, and model-agnostic —
+commercial use is fine.
+
+**Can I use it commercially?**
+Yes — MIT license. Build a business on it, sell services with it, fork it.
+
+**Where does my data go?**
+Nowhere by default. Everything is files on your disk; model calls go to
+the provider you configured with your own key, or nowhere at all with a
+local model or demo mode.
+
+**How do I add my own crew or employee?**
+Copy a folder, edit the Markdown, describe the crew — see
+[CONTRIBUTING.md](CONTRIBUTING.md) for the formats and a checklist.
+
+## Contributing
+
+New crews and employees are the most valuable contribution — they're just files. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Moulay (MOULAYID). One founder. A crew that manages itself.

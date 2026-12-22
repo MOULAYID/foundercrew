@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FounderCrew — One founder. A crew that manages itself.</title>
+<meta name="description" content="Open-source, local-first AI business crews. Give one goal to a manager; named employees hand work to each other, pause for your approval, and deliver one finished result. Any model, your key — or demo mode with no key.">
+<style>
+  :root{
+    --bg:#0d1020; --bg2:#141830; --card:#1a1f3d; --card2:#212750;
+    --ink:#f2f3ff; --muted:#a7abd0; --line:#2c3260;
+    --accent:#ffb340; --accent2:#6ee7c8; --accent3:#ff7ab6; --accent4:#7ab8ff;
+    --code:#0a0c1a; --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:radial-gradient(1100px 550px at 85% -10%,#2a2f63 0,transparent 60%),
+       radial-gradient(900px 500px at -10% 15%,#3a2350 0,transparent 55%),var(--bg);
+       color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  a{color:var(--accent2)}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+  header{position:sticky;top:0;z-index:10;backdrop-filter:blur(10px);
+         background:rgba(13,16,32,.82);border-bottom:1px solid var(--line)}
+  .nav{display:flex;align-items:center;gap:26px;padding:14px 0}
+  .logo{font-weight:800;font-size:1.15rem;color:var(--ink);text-decoration:none;letter-spacing:-.02em}
+  .logo .dot{color:var(--accent)}
+  .nav nav{margin-left:auto;display:flex;gap:22px;flex-wrap:wrap}
+  .nav nav a{color:var(--muted);text-decoration:none;font-size:.95rem}
+  .nav nav a:hover{color:var(--ink)}
+  section{padding:72px 0}
+  .hero{padding:96px 0 72px;text-align:center}
+  .pill{display:inline-block;padding:5px 14px;border:1px solid var(--line);border-radius:999px;
+        color:var(--muted);font-size:.85rem;background:rgba(255,255,255,.03)}
+  h1{font-size:clamp(2.4rem,6vw,4.2rem);line-height:1.08;letter-spacing:-.03em;margin:22px 0 18px}
+  h1 .hl{color:var(--accent)}
+  h2{font-size:clamp(1.7rem,3.6vw,2.4rem);letter-spacing:-.02em;margin:0 0 14px}
+  .lede{font-size:1.2rem;color:var(--muted);max-width:720px;margin:0 auto 34px}
+  .sub{color:var(--muted);max-width:680px;margin:0 0 36px}
+  .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+  .btn{display:inline-block;padding:13px 26px;border-radius:999px;font-weight:700;text-decoration:none}
+  .btn.primary{background:var(--accent);color:#241a02}
+  .btn.primary:hover{background:#ffc266}
+  .btn.ghost{border:1px solid var(--line);color:var(--ink)}
+  .btn.ghost:hover{border-color:var(--accent2)}
+  .badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:34px}
+  .badge{font-size:.82rem;color:var(--muted);border:1px solid var(--line);
+         padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.03)}
+  .badge b{color:var(--accent2);font-weight:700}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:14px;
+      padding:18px 20px;overflow-x:auto;font:13.5px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#dfe3ff}
+  pre .c{color:#7d83b8} pre .k{color:var(--accent)} pre .g{color:var(--accent2)} pre .p{color:var(--accent3)}
+  .flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin-top:10px}
+  .step{flex:1 1 160px;background:var(--card);border:1px solid var(--line);
+        border-radius:var(--radius);padding:22px 18px;text-align:center}
+  .step .ico{font-size:1.9rem;display:block;margin-bottom:8px}
+  .step h3{margin:0 0 6px;font-size:1.02rem}
+  .step p{margin:0;color:var(--muted);font-size:.9rem}
+  .arrow{align-self:center;padding:0 8px;color:var(--accent);font-size:1.4rem;font-weight:800}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+  .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);
+        border-radius:var(--radius);padding:28px 24px}
+  .card .tag{font-size:.78rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+  .card h3{margin:8px 0 8px;font-size:1.35rem}
+  .card p{color:var(--muted);margin:0 0 18px}
+  .chain{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.88rem}
+  .role{background:rgba(255,255,255,.06);border:1px solid var(--line);
+        padding:3px 11px;border-radius:999px;white-space:nowrap}
+  .role.mgr{border-color:var(--accent);color:var(--accent);font-weight:700}
+  .chain .sep{color:var(--accent);font-weight:800}
+  table{width:100%;border-collapse:collapse;background:var(--card);
+        border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  th,td{padding:15px 18px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--card2);font-size:.95rem}
+  td{color:var(--muted)} td:first-child{color:var(--ink);font-weight:600}
+  tr:last-child td{border-bottom:none}
+  .yes{color:var(--accent2);font-weight:700}.no{color:var(--accent3)}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:44px;align-items:start}
+  details{background:var(--card);border:1px solid var(--line);border-radius:14px;
+          padding:18px 22px;margin-bottom:12px}
+  summary{cursor:pointer;font-weight:700}
+  details p{color:var(--muted);margin:10px 0 2px}
+  footer{border-top:1px solid var(--line);padding:44px 0 54px;color:var(--muted);font-size:.95rem}
+  .foot{display:flex;gap:24px;flex-wrap:wrap;align-items:center}
+  .foot nav{margin-left:auto;display:flex;gap:20px}
+  .foot a{color:var(--muted);text-decoration:none}.foot a:hover{color:var(--ink)}
+  @media(max-width:820px){
+    .cols{grid-template-columns:1fr}
+    .arrow{transform:rotate(90deg);padding:6px 0;margin:0 auto}
+    .flow{flex-direction:column}
+    .nav nav{display:none}
+    section{padding:52px 0}.hero{padding:64px 0 52px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="logo" href="#">FounderCrew<span class="dot">.</span></a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#crews">Crews</a>
+      <a href="#install">Install</a>
+      <a href="#interfaces">Interfaces</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/MOULAYID/foundercrew">GitHub ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <span class="pill">Open source · local-first · zero dependencies</span>
+      <h1>One founder.<br>A crew that <span class="hl">manages itself.</span></h1>
+      <p class="lede">Give one goal to a manager. Named AI employees hand the work
+        to each other, pause for your approval where it matters, and deliver
+        one finished result.</p>
+      <div class="cta">
+        <a class="btn primary" href="#install">Run it in 60 seconds</a>
+        <a class="btn ghost" href="https://github.com/MOULAYID/foundercrew">View on GitHub</a>
+      </div>
+      <div class="badges">
+        <span class="badge"><b>MIT</b> license</span>
+        <span class="badge"><b>Python 3.11+</b> stdlib only</span>
+        <span class="badge"><b>Zero</b> pip dependencies</span>
+        <span class="badge"><b>Any model</b> — your API key</span>
+        <span class="badge"><b>Demo mode</b> — no key needed</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <p class="sub">Most AI-employee apps leave the managing to you. FounderCrew
+        crews run under a manager employee — you state the goal and step in
+        only at approval gates.</p>
+      <div class="flow" role="img" aria-label="Flow: your goal goes to the manager, who assigns work; employees hand outputs to each other; risky steps pause for your approval; the manager delivers one final deliverable.">
+        <div class="step"><span class="ico">🎯</span><h3>Your goal</h3>
+          <p>One sentence is enough. Pick a crew, state the outcome.</p></div>
+        <div class="arrow">→</div>
+        <div class="step"><span class="ico">🧭</span><h3>The manager</h3>
+          <p>Decomposes the goal into a task graph and assigns each step.</p></div>
+        <div class="arrow">→</div>
+        <div class="step"><span class="ico">🔀</span><h3>Handoffs</h3>
+          <p>Employees pass named outputs to each other — parallel branches included.</p></div>
+        <div class="arrow">→</div>
+        <div class="step"><span class="ico">✋</span><h3>Approval gate</h3>
+          <p>Risky or outward-facing steps pause for your approve / reject.</p></div>
+        <div class="arrow">→</div>
+        <div class="step"><span class="ico">📦</span><h3>Deliverable</h3>
+          <p>Manager-reviewed, with per-task token &amp; cost tracking.</p></div>
+      </div>
+      <pre aria-label="Example task graph"><span class="c"># one goal, start to finish (illustrative; demo outputs are labelled demo)</span>
+<span class="k">FC-0001</span>  strategist   Positioning &amp; campaign brief          <span class="g">✓ done</span>
+            │  handoff: brief.md ──────────────┐
+            │  handoff: brief.md ────┐         │
+<span class="k">FC-0002</span>  copywriter   Landing page copy  ◀──────┘         │
+<span class="k">FC-0003</span>  seo          Keywords &amp; meta    ◀────────────────┘
+            │  handoff: copy + keywords
+<span class="k">FC-0004</span>  reviewer     Review &amp; final polish
+            <span class="p">✋ APPROVAL GATE — your sign-off before anything ships</span>
+<span class="g">📦 Deliverable:</span> campaign package, assembled by the manager</pre>
+    </div>
+  </section>
+
+  <section id="crews">
+    <div class="wrap">
+      <h2>Ready-made crews</h2>
+      <p class="sub">Business departments out of the box, each led by a manager
+        employee. Employees are editable files — <code>IDENTITY.md</code>,
+        <code>SOUL.md</code>, <code>MEMORY.md</code>, <code>skills/</code> —
+        so reshaping a crew is editing Markdown.</p>
+      <div class="grid">
+        <article class="card">
+          <span class="tag" style="color:var(--accent)">Crew 01</span>
+          <h3>📣 Marketing</h3>
+          <p>Campaigns, landing pages, and content — copy and SEO in parallel
+             from one brief, reviewed before anything ships.</p>
+          <div class="chain">
+            <span class="role mgr">manager</span><span class="sep">→</span>
+            <span class="role">strategist</span><span class="sep">→</span>
+            <span class="role">copywriter + seo</span><span class="sep">→</span>
+            <span class="role">reviewer</span>
+          </div>
+        </article>
+        <article class="card">
+          <span class="tag" style="color:var(--accent2)">Crew 02</span>
+          <h3>🚀 Launch</h3>
+          <p>Product launches end to end: research the market, nail the
+             positioning, write the announcement, plan the ops.</p>
+          <div class="chain">
+            <span class="role mgr">manager</span><span class="sep">→</span>
+            <span class="role">researcher</span><span class="sep">→</span>
+            <span class="role">positioning</span><span class="sep">→</span>
+            <span class="role">launch-writer</span><span class="sep">→</span>
+            <span class="role">ops</span>
+          </div>
+        </article>
+        <article class="card">
+          <span class="tag" style="color:var(--accent4)">Crew 03</span>
+          <h3>🔎 Research</h3>
+          <p>Market scans and competitor briefs: gather, analyse, and
+             synthesize into one report you can act on.</p>
+          <div class="chain">
+            <span class="role mgr">manager</span><span class="sep">→</span>
+            <span class="role">researcher</span><span class="sep">→</span>
+            <span class="role">analyst</span><span class="sep">→</span>
+            <span class="role">synthesizer</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare">
+    <div class="wrap">
+      <h2>Employees who manage themselves</h2>
+      <p class="sub">A fair, generic comparison with typical AI-employee apps:</p>
+      <table>
+        <thead><tr><th></th><th>Typical employee apps</th><th>FounderCrew</th></tr></thead>
+        <tbody>
+          <tr><td>Who sequences the work?</td>
+              <td>You brief and chase each employee</td>
+              <td><span class="yes">A manager employee</span> builds the task graph</td></tr>
+          <tr><td>Handoffs between employees</td>
+              <td><span class="no">Copy-paste</span> between chats</td>
+              <td><span class="yes">Built in</span> — outputs become the next input</td></tr>
+          <tr><td>Human control</td>
+              <td>Watch everything, all the time</td>
+              <td><span class="yes">Approval gates</span> on the steps that matter</td></tr>
+          <tr><td>Model choice</td>
+              <td>Often locked to one provider</td>
+              <td><span class="yes">Any model</span> — OpenAI-compatible or Anthropic, your key</td></tr>
+          <tr><td>Where it runs</td>
+              <td>Their cloud, their account</td>
+              <td><span class="yes">Your machine</span> — local-first, files on disk</td></tr>
+          <tr><td>License</td>
+              <td>Proprietary terms</td>
+              <td><span class="yes">MIT</span> — commercial use OK</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap cols">
+      <div>
+        <h2>Clone and run</h2>
+        <p class="sub">Python 3.11+, standard library only — no
+          <code>pip install</code>, no account. Demo mode runs the whole flow
+          deterministically with <b>no API key</b>, and every demo output is
+          labelled as demo.</p>
+        <pre><span class="c"># 60 seconds, no key required</span>
+git clone https://github.com/MOULAYID/foundercrew.git
+cd foundercrew
+python -m foundercrew init
+python -m foundercrew run --crew marketing \
+  <span class="g">"Launch a landing page campaign for
+   a budgeting app for freelancers"</span>
+python -m foundercrew tasks
+python -m foundercrew approve FC-0004
+python -m foundercrew serve   <span class="c"># local dashboard</span></pre>
+      </div>
+      <div>
+        <h2>Bring your own model</h2>
+        <p class="sub">Point FounderCrew at any OpenAI-compatible endpoint
+          (OpenAI, Gemini-compatible, Ollama, LM Studio) or Anthropic.
+          A local model means nothing ever leaves your machine.</p>
+        <pre><span class="c"># OpenAI-compatible endpoint</span>
+export FOUNDERCREW_API_KEY=<span class="g">"sk-..."</span>
+export FOUNDERCREW_BASE_URL=<span class="g">"https://api.openai.com/v1"</span>
+export FOUNDERCREW_MODEL=<span class="g">"your-model-name"</span>
+
+<span class="c"># …or Anthropic</span>
+export ANTHROPIC_API_KEY=<span class="g">"sk-ant-..."</span>
+export FOUNDERCREW_MODEL=<span class="g">"your-model-name"</span>
+
+python -m foundercrew run --crew launch \
+  <span class="g">"Plan the launch of our invoicing tool"</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="interfaces">
+    <div class="wrap">
+      <h2>Four ways in</h2>
+      <p class="sub">Thin interfaces over one engine: start a goal in the CLI,
+        approve it in the dashboard, check it from your editor.</p>
+      <div class="grid">
+        <article class="card"><h3>⌨️ CLI</h3>
+          <p><code>init</code>, <code>run</code>, <code>tasks</code>,
+             <code>approve</code>, <code>serve</code>, <code>mcp</code> —
+             the whole loop from your terminal.</p></article>
+        <article class="card"><h3>🖥️ Dashboard</h3>
+          <p>A local web view of crews, task graphs, handoffs, approval
+             gates, and per-task costs.</p></article>
+        <article class="card"><h3>🧩 MCP server</h3>
+          <p>Hand goals to your crews from Claude Code, Cursor, or Codex
+             over stdio MCP — same graphs, same gates.</p></article>
+        <article class="card"><h3>🔌 REST <code>/v1</code></h3>
+          <p>Submit goals, list tasks, approve gated steps from your own
+             scripts and tools. Binds locally by default.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>FAQ</h2>
+      <details><summary>Do I need an API key to try it?</summary>
+        <p>No. Built-in demo mode runs the full flow deterministically with no
+           key, and demo outputs are labelled as demo. Add your own key when
+           you want real model work.</p></details>
+      <details><summary>Which models work?</summary>
+        <p>Anything behind an OpenAI-compatible endpoint — OpenAI,
+           Gemini-compatible endpoints, Ollama, LM Studio — or Anthropic.
+           Your key, your provider, your bill.</p></details>
+      <details><summary>Where does my data go?</summary>
+        <p>Nowhere by default. Tasks, history, employee memory, and
+           deliverables are plain files on your disk. Model calls go
+           directly to the provider you configured — or nowhere at all with
+           a local model or demo mode.</p></details>
+      <details><summary>Can I use it commercially?</summary>
+        <p>Yes. FounderCrew is MIT licensed: build a business on it, sell
+           services with it, fork it.</p></details>
+      <details><summary>How do I make my own crew?</summary>
+        <p>Employees are folders of Markdown (<code>IDENTITY.md</code>,
+           <code>SOUL.md</code>, <code>MEMORY.md</code>, <code>skills/</code>)
+           and crews are small JSON definitions. Copy one, edit, run —
+           the repo's CONTRIBUTING guide walks through the formats.</p></details>
+      <details><summary>What's next?</summary>
+        <p>On the roadmap: more ready-made crews, scheduled goals, approval
+           gates in Slack and Telegram, and a community crew marketplace.
+           Intentions, not promises — issues and PRs welcome.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div><b style="color:var(--ink)">FounderCrew</b> — one founder, a crew that
+      manages itself.<br>MIT © 2026 Moulay (MOULAYID)</div>
+    <nav>
+      <a href="https://github.com/MOULAYID/foundercrew">GitHub</a>
+      <a href="#install">Install</a>
+      <a href="#crews">Crews</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>

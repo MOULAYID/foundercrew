@@ -1,0 +1,64 @@
+{
+  "name": "launch",
+  "description": "A launch team for a solo founder: market research and positioning first, channel-native launch copy second, an operations checklist verified end-to-end, and publish-day posts the founder approves word-for-word before anything goes live.",
+  "manager": "launch-manager",
+  "members": [
+    "launch-manager",
+    "market-researcher",
+    "positioning",
+    "launch-writer",
+    "ops"
+  ],
+  "steps": [
+    {
+      "id": "market-research",
+      "title": "Market research",
+      "owner": "market-researcher",
+      "depends_on": [],
+      "instruction": "For this goal: {goal}. Run the competitor scan using your competitor-scan skill: the real competitive set (direct rivals, adjacent tools, and the spreadsheet/manual workaround) with each promise quoted in their own words, pricing norms, exact phrases users use for the problem, and the channels where this audience gathers with each channel's self-promotion rules and one comparable recent launch. Output format: a Markdown report opening with the three findings that most affect positioning, followed by the competitor table (name, promise, audience, price, evidenced weakness, source), user language with sources, ranked channels, and facts separated from your inferences. This is the first step, so there are no handoff inputs yet — your report becomes the handoff input Clara (positioning) and Ruth (ops) build on, so every factual claim needs a source and date.",
+      "requires_approval": false
+    },
+    {
+      "id": "positioning",
+      "title": "Positioning",
+      "owner": "positioning",
+      "depends_on": [
+        "market-research"
+      ],
+      "instruction": "For this goal: {goal}. Lock the positioning using your category-and-wedge skill. Use the handoff input from the previous step — Ben's market research, especially the competitor table, evidenced weaknesses, and user language — to choose the category frame and the wedge competitors cannot truthfully claim. Output format: the positioning statement (for whom, replacing what, promising what, proven how, and who it is explicitly not for), the rejected positionings with reasons, the user phrases Leo should reuse, claims to avoid, and the results of your swap/repeat/demo/words stress tests. If the evidence cannot support a sharp position, say what is missing and propose the narrowest defensible one.",
+      "requires_approval": false
+    },
+    {
+      "id": "launch-copy",
+      "title": "Launch copy",
+      "owner": "launch-writer",
+      "depends_on": [
+        "positioning"
+      ],
+      "instruction": "For this goal: {goal}. Draft the launch posts using your launch-posts skill. Use the handoff input from the previous step — Clara's locked positioning statement verbatim, her reusable user phrases, and her claims-to-avoid list — and write channel-native posts rather than one announcement pasted everywhere: Show HN title and first comment, an X launch thread, Product Hunt tagline and first comment, and community posts only where Ben confirmed self-promotion is tolerated. Output format: the full text of every post labelled by channel with a suggested posting time, the founder's first comment/reply for each channel, prepared answers to predictable hard questions, and any claim needing founder confirmation flagged. Every claim must be limited to what the product does today.",
+      "requires_approval": false
+    },
+    {
+      "id": "launch-checklist",
+      "title": "Launch checklist",
+      "owner": "ops",
+      "depends_on": [
+        "market-research",
+        "positioning"
+      ],
+      "instruction": "For this goal: {goal}. Build and verify the launch checklist using your launch-checklist skill. Use the handoff inputs from the previous steps — Ben's market research for the channel list, posting rules, and comparable-launch lessons, and Clara's positioning for the audience, claims, and consistency checks across every surface. Output format: the checklist with each item marked verified (and how), failed (with blast radius), or blocked (with who unblocks it), covering links, the stranger test from landing to signup to first value, channel readiness, launch-day timeline with timezones, reply/support coverage, rollback plan, and analytics for the goal metric — ending with a go/no-go recommendation naming the one risk that matters most. Verify by clicking and completing flows yourself, never on assurance.",
+      "requires_approval": false
+    },
+    {
+      "id": "publish-day-posts",
+      "title": "Publish-day posts for approval",
+      "owner": "launch-manager",
+      "depends_on": [
+        "launch-copy",
+        "launch-checklist"
+      ],
+      "instruction": "For this goal: {goal}. Assemble the publish-day post pack for founder approval. Use the handoff inputs from the previous steps — Leo's full launch copy and Ruth's verified checklist with its go/no-go recommendation — and confirm every link in the posts is verified, pricing and claims match across surfaces, and no blocker is being silently carried into launch day. Output format: each post's exact final text with its channel and posting time, the founder's first comment for each, the launch-day timeline, and a short approval summary stating the goal metric and the one risk that matters most. This step requires founder approval because these posts publish publicly in the founder's name; nothing is scheduled or posted until the founder approves every post word-for-word.",
+      "requires_approval": true
+    }
+  ]
+}

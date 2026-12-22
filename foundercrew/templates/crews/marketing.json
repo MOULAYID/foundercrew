@@ -1,0 +1,63 @@
+{
+  "name": "marketing",
+  "description": "A complete marketing department for a solo founder: strategy, copy, and SEO built from one brief, reviewed for truth and clarity, and assembled into a campaign pack the founder approves before anything publishes.",
+  "manager": "marketing-manager",
+  "members": [
+    "marketing-manager",
+    "strategist",
+    "copywriter",
+    "seo",
+    "reviewer"
+  ],
+  "steps": [
+    {
+      "id": "strategy",
+      "title": "Strategy brief",
+      "owner": "strategist",
+      "depends_on": [],
+      "instruction": "For this goal: {goal}. Write the strategy brief using your audience-and-angle skill: one primary audience described by situation and trigger moment, their current workaround, the chosen angle (with rejected angles and reasons), the one promise, proof we may honestly use, channels, the single call to action, and the success signal. End with 'For copy' and 'For SEO' sections stating what each specialist must preserve and where they have freedom. Output format: a one-page brief in Markdown with those headed sections. This is the first step, so there are no handoff inputs yet — your brief becomes the handoff input Priya (copywriter) and Tomás (SEO) will both build on, so leave no ambiguity about audience or promise.",
+      "requires_approval": false
+    },
+    {
+      "id": "copy",
+      "title": "Copy draft",
+      "owner": "copywriter",
+      "depends_on": [
+        "strategy"
+      ],
+      "instruction": "For this goal: {goal}. Draft the campaign copy using your hooks-and-ctas skill. Use the handoff input from the previous step — Jonas's strategy brief — as your source of truth for audience, promise, proof, and call to action; do not invent a different angle, and flag it to Maya if the brief itself seems wrong. Output format: Markdown containing the main piece (headline, body, single CTA), two or three headline/subject-line variants each labelled with the angle it tests, your recommended variant with one line of reasoning, and any claim you cannot verify marked [verify].",
+      "requires_approval": false
+    },
+    {
+      "id": "seo-brief",
+      "title": "SEO brief",
+      "owner": "seo",
+      "depends_on": [
+        "strategy"
+      ],
+      "instruction": "For this goal: {goal}. Write the SEO brief using your search-intent skill. Use the handoff input from the previous step — Jonas's strategy brief, especially its audience, trigger moment, and 'For SEO' section — to map the audience's real search queries by intent. Output format: a ranked shortlist (not a keyword dump) of target query clusters with intent, what currently ranks and the gap we can fill, must-cover subtopics, title/meta suggestions that read human, internal links, and a CTA matched to intent; label all volume figures as estimates. If this audience does not search for the problem, say so plainly — that is a finding, not a failure.",
+      "requires_approval": false
+    },
+    {
+      "id": "review",
+      "title": "Brand and clarity review",
+      "owner": "reviewer",
+      "depends_on": [
+        "copy",
+        "seo-brief"
+      ],
+      "instruction": "For this goal: {goal}. Review the campaign using your brand-and-clarity-check skill. Use the handoff inputs from the previous steps — Priya's copy draft and Tomás's SEO brief, checked against Jonas's strategy brief — and run all four passes: truth, strategy fit, clarity, brand/SEO fit. Output format: a verdict (Ready / Ready with fixes / Send back), must-fix items quoting the exact line with a proposed replacement, should-fix style suggestions, any open [verify] items, and any copy-vs-SEO conflict with your recommendation for Maya to decide. No [verify] marker may pass through unresolved.",
+      "requires_approval": false
+    },
+    {
+      "id": "publish-pack",
+      "title": "Final campaign pack ready to publish",
+      "owner": "marketing-manager",
+      "depends_on": [
+        "review"
+      ],
+      "instruction": "For this goal: {goal}. Assemble the final campaign pack ready to publish. Use the handoff inputs from the previous steps — Elena's review verdict and fixes applied to Priya's copy, Tomás's SEO brief, and Jonas's strategy brief — and confirm every must-fix is applied and every [verify] item is resolved or removed. Output format: a publish-ready pack in Markdown containing the final copy exactly as it will appear, channel and timing for each piece, SEO title/meta notes, and a two-minute approval summary for the founder stating what will be published, where, and the single action each piece asks for. This step requires founder approval because publishing is externally facing and hard to undo; nothing in this pack goes live until the founder approves it.",
+      "requires_approval": true
+    }
+  ]
+}

@@ -1,0 +1,212 @@
+"""FounderCrew test suite — stdlib unittest, demo provider, no network."""
+
+import io
+import json
+import shutil
+import tempfile
+import threading
+import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+import sys
+sys.path.insert(0, str(ROOT))
+
+from foundercrew.engine import Engine
+from foundercrew.loading import load_crews, load_employees, validate_home
+from foundercrew.providers import DemoProvider, Provider, get_provider
+from foundercrew.store import Store
+
+
+def make_home() -> Path:
+    home = Path(tempfile.mkdtemp(prefix="foundercrew-test-"))
+    shutil.copytree(ROOT / "employees", home / "employees")
+    shutil.copytree(ROOT / "crews", home / "crews")
+    (home / "data").mkdir()
+    return home
+
+
+class LoadingTests(unittest.TestCase):
+    def setUp(self):
+        self.home = make_home()
+
+    def tearDown(self):
+        shutil.rmtree(self.home, ignore_errors=True)
+
+    def test_employees_and_crews_load(self):
+        employees = load_employees(self.home)
+        crews = load_crews(self.home)
+        self.assertEqual(len(employees), 14)
+        self.assertEqual({c.lower() for c in crews}, {"marketing", "launch", "research"})
+        for crew in crews.values():
+            self.assertIn(crew.manager, employees)
+            for member in crew.members:
+                self.assertIn(member, employees)
+            gated = [s for s in crew.steps if s.get("requires_approval")]
+            self.assertEqual(len(gated), 1, crew.name)
+
+    def test_validate_home_clean(self):
+        self.assertEqual(validate_home(self.home), [])
+
+    def test_validate_home_catches_bad_owner(self):
+        crew_file = self.home / "crews" / "marketing.json"
+        data = json.loads(crew_file.read_text())
+        data["steps"][0]["owner"] = "nobody"
+        crew_file.write_text(json.dumps(data))
+        errors = validate_home(self.home)
+        self.assertTrue(any("nobody" in e for e in errors), errors)
+
+
+class EngineTests(unittest.TestCase):
+    def setUp(self):
+        self.home = make_home()
+        self.engine = Engine(self.home, provider=DemoProvider())
+
+    def tearDown(self):
+        shutil.rmtree(self.home, ignore_errors=True)
+
+    def test_demo_run_handoffs_in_dependency_order(self):
+        task = self.engine.run_goal("Launch our invoicing tool", "marketing",
+                                    approve_all=True)
+        self.assertEqual(task["status"], "completed")
+        self.assertRegex(task["code"], r"^FC-\d{4}$")
+        done = {}
+        for step in task["steps"]:
+            self.assertEqual(step["status"], "completed", step["id"])
+            for dep in step["depends_on"]:
+                self.assertIn(dep, done, f"{step['id']} ran before {dep}")
+            done[step["id"]] = step
+            self.assertIn("demo mode", step["output"])
+        self.assertTrue(task["deliverable"])
+        self.assertEqual(task["steps"][-1]["id"], "deliverable")
+        self.assertEqual(task["steps"][-1]["owner"], "marketing-manager")
+
+    def test_approval_gate_pauses_and_resumes(self):
+        task = self.engine.run_goal("Plan a campaign", "marketing")
+        self.assertEqual(task["status"], "waiting_approval")
+        gated = [s for s in task["steps"] if s["status"] == "awaiting_approval"]
+        self.assertEqual(len(gated), 1)
+        self.assertFalse(gated[0]["output"])
+        resumed = self.engine.approve(task["code"])
+        self.assertEqual(resumed["status"], "completed")
+        self.assertTrue(resumed["deliverable"])
+
+    def test_reject_stops_task(self):
+        task = self.engine.run_goal("Plan a campaign", "research")
+        self.assertEqual(task["status"], "waiting_approval")
+        rejected = self.engine.reject(task["code"])
+        self.assertEqual(rejected["status"], "rejected")
+        self.assertFalse(rejected["deliverable"])
+
+    def test_cost_tracking_non_negative(self):
+        task = self.engine.run_goal("Research pricing", "research",
+                                    approve_all=True)
+        self.assertGreaterEqual(task["totals"]["cost_usd"], 0)
+        self.assertGreater(task["totals"]["input_tokens"], 0)
+        self.assertGreater(task["totals"]["output_tokens"], 0)
+        for step in task["steps"]:
+            self.assertGreaterEqual(step["cost_usd"], 0)
+
+    def test_manager_decomposition_fallback(self):
+        class GarbageProvider(Provider):
+            name = "garbage"
+            def complete(self, system, user):
+                return {"text": "not json at all", "input_tokens": 1,
+                        "output_tokens": 1, "cost_usd": 0.0,
+                        "provider": "garbage", "model": "x"}
+        engine = Engine(self.home, provider=GarbageProvider())
+        task = engine.run_goal("Anything", "research", approve_all=True)
+        self.assertEqual(task["status"], "completed")
+        ids = [s["id"] for s in task["steps"]]
+        self.assertIn("research", ids)  # template steps were used
+
+    def test_task_persisted(self):
+        task = self.engine.run_goal("Persist me", "launch", approve_all=True)
+        stored = Store(self.home).get(task["code"])
+        self.assertIsNotNone(stored)
+        self.assertEqual(stored["status"], "completed")
+
+
+class ProviderTests(unittest.TestCase):
+    def test_demo_is_default_without_keys(self):
+        import os
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("ANTHROPIC_API_KEY", "FOUNDERCREW_API_KEY",
+                            "FOUNDERCREW_PROVIDER")}
+        old = os.environ.copy()
+        os.environ.clear(); os.environ.update(env)
+        try:
+            self.assertIsInstance(get_provider(), DemoProvider)
+        finally:
+            os.environ.clear(); os.environ.update(old)
+
+
+class McpTests(unittest.TestCase):
+    def setUp(self):
+        self.home = make_home()
+
+    def tearDown(self):
+        shutil.rmtree(self.home, ignore_errors=True)
+
+    def _run_mcp(self, messages):
+        from foundercrew import mcp
+        stdin = io.StringIO("\n".join(json.dumps(m) for m in messages) + "\n")
+        stdout = io.StringIO()
+        old_in, old_out = sys.stdin, sys.stdout
+        sys.stdin, sys.stdout = stdin, stdout
+        try:
+            mcp.main(self.home)
+        finally:
+            sys.stdin, sys.stdout = old_in, old_out
+        return [json.loads(line) for line in stdout.getvalue().splitlines() if line.strip()]
+
+    def test_tools_list_and_call(self):
+        replies = self._run_mcp([
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+             "params": {"name": "crew_list", "arguments": {}}},
+        ])
+        self.assertEqual(len(replies), 3)  # notification gets no reply
+        tools = {t["name"] for t in replies[1]["result"]["tools"]}
+        self.assertEqual(tools, {"crew_list", "employee_list", "goal_run",
+                                 "task_status", "task_approve"})
+        text = replies[2]["result"]["content"][0]["text"]
+        self.assertIn("marketing", text.lower())
+
+
+class RestTests(unittest.TestCase):
+    def setUp(self):
+        self.home = make_home()
+        from foundercrew.server import make_handler
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.home))
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        shutil.rmtree(self.home, ignore_errors=True)
+
+    def _get(self, path):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}") as r:
+            return r.status, json.loads(r.read())
+
+    def test_rest_smoke(self):
+        status, crews = self._get("/v1/crews")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(crews), 3)
+        status, employees = self._get("/v1/employees")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(employees), 14)
+        status, tasks = self._get("/v1/tasks")
+        self.assertEqual(status, 200)
+        self.assertEqual(tasks, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
