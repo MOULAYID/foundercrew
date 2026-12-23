@@ -5,6 +5,7 @@
     foundercrew employees
     foundercrew run "<goal>" [--crew X] [--input PATH ...] [--approve-all]
     foundercrew tasks | task <code>
+    foundercrew export <code> [--output-dir PATH] [--include-inputs]
     foundercrew resume <code>
     foundercrew approve <code> [--step id] | reject <code> [--step id]
     foundercrew serve [--port 8765]
@@ -22,6 +23,7 @@ from pathlib import Path
 
 from . import __version__
 from .engine import Engine
+from .export import export_run
 from .loading import load_crews, load_employees, resolve_home, validate_home
 from .providers import ProviderError, get_provider
 from .store import Store
@@ -341,6 +343,21 @@ def cmd_approve(args: argparse.Namespace, home: Path) -> int:
     return _report_task(task)
 
 
+def cmd_export(args: argparse.Namespace, home: Path) -> int:
+    task = Store(home).get(args.code)
+    if task is None:
+        raise ValueError(f"task '{args.code}' not found")
+    output_dir = args.output_dir or home / "data" / "exports"
+    try:
+        target = export_run(task, output_dir, include_inputs=args.include_inputs)
+    except OSError as exc:
+        raise ValueError(f"could not write export: {exc}") from exc
+    print(f"Run summary: {target / 'run.json'}")
+    if task.get("deliverable") is not None:
+        print(f"Deliverable: {target / 'deliverable.md'}")
+    return 0
+
+
 def cmd_resume(args: argparse.Namespace, home: Path) -> int:
     return _report_task(_make_engine(home).resume(args.code))
 
@@ -440,6 +457,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("task", parents=[common], help="show one task in detail")
     p.add_argument("code", help="task code, e.g. FC-0001")
     p.set_defaults(func=cmd_task)
+
+    p = sub.add_parser("export", parents=[common], help="export a saved run to JSON and Markdown")
+    p.add_argument("code", help="task code, e.g. FC-0001")
+    p.add_argument("--output-dir", type=Path, metavar="PATH",
+                   help="parent directory for the export (default: <home>/data/exports)")
+    p.add_argument("--include-inputs", action="store_true",
+                   help="include saved attachment contents in the JSON export")
+    p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("resume", parents=[common], help="resume a saved task from its failed step")
     p.add_argument("code", help="task code, e.g. FC-0001")

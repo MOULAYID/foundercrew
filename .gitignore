@@ -26,6 +26,7 @@ env/
 # The data/ folder itself is kept via .gitkeep.
 data/*.json
 data/tasks.lock
+data/exports/
 !data/.gitkeep
 
 # Editors & OS

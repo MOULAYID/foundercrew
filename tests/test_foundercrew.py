@@ -381,6 +381,101 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(stored["status"], "completed")
 
 
+class ExportTests(unittest.TestCase):
+    def setUp(self):
+        self.home = make_home()
+        self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
+
+    def run_export(self, code, *flags, expected_exit=0):
+        from foundercrew.cli import main
+
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as errors:
+            result = main(["export", code, "--home", str(self.home), *flags])
+        self.assertEqual(result, expected_exit, errors.getvalue())
+        return errors.getvalue()
+
+    @staticmethod
+    def read_summary(folder):
+        return json.loads((folder / "run.json").read_text(encoding="utf-8"))
+
+    def test_completed_export_includes_deliverable_and_input_contents_only_on_opt_in(self):
+        brief = self.home / "brief.md"
+        original = "Original private brief — café\n"
+        brief.write_bytes(original.encode("utf-8"))
+        engine = Engine(self.home, provider=DemoProvider())
+        waiting = engine.run_goal("Plan a campaign", input_paths=[brief])
+        task = engine.approve(waiting["code"], "publish-pack")
+        brief.write_text("Edited after the task finished", encoding="utf-8")
+        state = engine.store.path.read_bytes()
+
+        folder = self.home / "data" / "exports" / task["code"]
+        self.run_export(task["code"].lower())
+        summary = self.read_summary(folder)
+        self.assertEqual(summary["schema_version"], 1)
+        self.assertEqual(summary["status"], "completed")
+        self.assertEqual(summary["planning"], task["planning"])
+        self.assertEqual(summary["totals"], task["totals"])
+        self.assertEqual(summary["inputs"], [{"name": "brief.md"}])
+        self.assertNotIn(original.strip(), (folder / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["deliverable"], "deliverable.md")
+        self.assertEqual((folder / "deliverable.md").read_bytes(),
+                         task["deliverable"].encode("utf-8"))
+        gate = next(step for step in summary["steps"] if step["id"] == "publish-pack")
+        self.assertTrue(gate["approved"])
+        self.assertEqual(gate["depends_on"], ["review"])
+        self.assertEqual(gate["attempts"][0]["status"], "completed")
+
+        message = self.run_export(task["code"], "--include-inputs", expected_exit=1)
+        self.assertIn("export path already exists", message)
+        self.assertEqual(self.read_summary(folder), summary)
+
+        other = self.home / "export with snapshots"
+        self.run_export(task["code"], "--output-dir", str(other), "--include-inputs")
+        self.assertEqual(self.read_summary(other / task["code"])["inputs"],
+                         [{"name": "brief.md", "text": original}])
+        self.assertEqual(engine.store.path.read_bytes(), state)
+
+    def test_failed_export_has_summary_and_no_deliverable(self):
+        provider = DemoProvider()
+        complete = provider.complete
+
+        def fail_copy(system, user):
+            if "Your task (Copy draft)" in user:
+                raise ProviderError("provider unavailable")
+            return complete(system, user)
+
+        with patch.object(provider, "complete", side_effect=fail_copy):
+            task = Engine(self.home, provider=provider).run_goal("Plan a campaign")
+        self.run_export(task["code"])
+        folder = self.home / "data" / "exports" / task["code"]
+        summary = self.read_summary(folder)
+        self.assertEqual(summary["status"], "failed")
+        self.assertIn("provider unavailable", summary["error"])
+        self.assertEqual(summary["steps"][0]["status"], "completed")
+        self.assertEqual(summary["steps"][1]["attempts"][0]["status"], "failed")
+        self.assertEqual(summary["totals"], task["totals"])
+        self.assertIsNone(summary["deliverable"])
+        self.assertFalse((folder / "deliverable.md").exists())
+
+    def test_legacy_export_uses_available_usage_without_inventing_history(self):
+        task = {
+            "code": "FC-0001", "status": "completed", "goal": "Older goal",
+            "steps": [{"id": "brief", "status": "completed", "input_tokens": 10}],
+            "totals": {"input_tokens": 10, "output_tokens": 3, "cost_usd": 0.000019},
+            "deliverable": "# Older deliverable\n",
+        }
+        Store(self.home).add(task)
+        self.run_export(task["code"])
+        folder = self.home / "data" / "exports" / task["code"]
+        summary = self.read_summary(folder)
+        self.assertNotIn("planning", summary)
+        self.assertEqual(summary["steps"], task["steps"])
+        self.assertEqual(summary["totals"], task["totals"])
+        self.assertEqual(summary["inputs"], [])
+        self.assertEqual((folder / "deliverable.md").read_text(encoding="utf-8"),
+                         task["deliverable"])
+
+
 class ProviderTests(unittest.TestCase):
     def test_http_error_preserves_reported_usage(self):
         body = io.BytesIO(b'{"usage":{"prompt_tokens":12,"completion_tokens":0}}')
