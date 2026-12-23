@@ -180,6 +180,13 @@ def make_handler(home: Any):
                     method == "POST"
                     and len(parts) == 4
                     and parts[:2] == ["v1", "tasks"]
+                    and parts[3] == "resume"
+                ):
+                    return self._resume_task(parts[2])
+                if (
+                    method == "POST"
+                    and len(parts) == 4
+                    and parts[:2] == ["v1", "tasks"]
                     and parts[3] in ("approve", "reject")
                 ):
                     return self._decide(parts[2], parts[3])
@@ -228,6 +235,18 @@ def make_handler(home: Any):
                 )
             )
             self._json(202, {"status": "started", "goal": goal.strip(), "crew": crew})
+
+        def _resume_task(self, code: str) -> None:
+            self._read_json()
+            task = Store(home_path).get(code)
+            if task is None:
+                return self._error(404, f"task not found: {code}")
+            try:
+                resume = Engine(home_path).prepare_resume(task["code"])
+            except ValueError as exc:
+                return self._error(409, str(exc))
+            _run_in_background(resume)
+            self._json(202, {"status": "started", "code": task["code"], "action": "resume"})
 
         def _decide(self, code: str, action: str) -> None:
             data = self._read_json()

@@ -358,6 +358,7 @@ function renderDetail(task){
   const stepsById = new Map(steps.map(step => [step.id, step]));
   const totals = task.totals || {};
   const inputs = task.inputs || [];
+  const canResume = task.status === "failed" && steps.some(step => step.status === "failed");
   const planning = task.planning;
   const planSource = {
     demo: "demo template (no planning call)",
@@ -403,6 +404,8 @@ function renderDetail(task){
       ? planSource[planning.source] : "usage history unavailable for this task")}</div>
     ${planning ? usageAttempts(planning.attempts) : ""}
     ${task.error ? `<p class="gate-note"><strong>Error</strong> ${esc(task.error)}</p>` : ""}
+    ${canResume ? `<div class="actions"><button type="button" class="approve"
+      data-act="resume" data-code="${esc(task.code)}">Resume</button></div>` : ""}
     <div class="graph">${graph}</div>
     ${task.deliverable ? `
       <div class="deliverable"><h2>📦 Deliverable</h2>
@@ -432,12 +435,17 @@ async function loadTasks(){
 
 async function decide(btn){
   btn.disabled = true;
+  const action = btn.dataset.act;
   try {
-    await api(`/v1/tasks/${encodeURIComponent(btn.dataset.code)}/${btn.dataset.act}`, {
+    await api(`/v1/tasks/${encodeURIComponent(btn.dataset.code)}/${action}`, {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({step_id: btn.dataset.step || null})
     });
-    notice(btn.dataset.act === "approve" ? "Approved — the crew is back at work." : "Rejected.", true);
+    notice({
+      approve: "Approved — the crew is back at work.",
+      reject: "Rejected.",
+      resume: "Resume started. Completed steps will be reused.",
+    }[action], true);
     pollUntil = Date.now() + 60000;
     await loadTasks();
   } catch(e) {

@@ -323,8 +323,9 @@ the configured model provider when using a real model.
 FounderCrew retries temporary provider errors twice, after one and two seconds.
 If a step still fails, fix the underlying problem and run `python -m foundercrew
 resume <FC-code>` in the same workspace. Completed steps and their handoffs are
-reused. A step you already approved stays approved, and any later unapproved
-gate still pauses the run.
+reused. The dashboard also offers **Resume** on runs with a failed step.
+A step you already approved stays approved, and any later unapproved gate
+still pauses the run.
 
 ### Export a run
 
@@ -354,6 +355,7 @@ tools:
 | `GET /v1/tasks` | List tasks and their status |
 | `GET /v1/tasks/<FC-code>` | One task: owner, handoffs, cost, output |
 | `POST /v1/tasks/<FC-code>/approve` | Approve a gated task |
+| `POST /v1/tasks/<FC-code>/resume` | Resume a run from its failed step |
 | `POST /v1/tasks/<FC-code>/reject` | Reject a gated task |
 | `GET /v1/crews` | List crews and their employees |
 
