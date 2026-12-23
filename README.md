@@ -52,33 +52,94 @@ final deliverable**.
 
 ## Quickstart
 
-60 seconds, no API key, no `pip install`:
+Use Python 3.11 or newer. On Ubuntu, use `python3` in the commands below
+if your system has no `python` command. The demo needs no API key or
+`pip install`.
 
-```bash
+```text
 git clone https://github.com/MOULAYID/foundercrew.git
 cd foundercrew
+```
 
-# 1. Initialise your workspace (crews, employees, local data/)
-python -m foundercrew init
+### 1. Set up the Launch crew
 
-# 2. Run a goal in demo mode — no key needed, outputs labelled "demo"
-python -m foundercrew run --crew marketing \
-  "Launch a landing page campaign for a budgeting app for freelancers"
+Use `../foundercrew-demo` as a separate workspace for the example. To try
+this in an existing workspace, substitute its path in every command
+that uses `--home`. Initializing a crew keeps existing files and task history.
 
-# 3. See the task graph, handoffs, and status
-python -m foundercrew tasks
+```text
+python -m foundercrew --home ../foundercrew-demo init --crew launch
+```
 
-# 4. Approve the task code and step printed by run (example for a fresh workspace)
-python -m foundercrew approve FC-0001 --step publish-pack
+### 2. Run a demo goal with a brief
 
-# 5. Open the local dashboard
-python -m foundercrew serve
+Select demo mode so the example stays offline even if you have a model
+provider configured.
+
+**PowerShell**
+
+```powershell
+$env:FOUNDERCREW_PROVIDER = "demo"
+```
+
+**Bash**
+
+```bash
+export FOUNDERCREW_PROVIDER=demo
+```
+
+Run the launch goal using the included [demo brief](examples/launch-brief.md).
+Then list the saved tasks.
+
+```text
+python -m foundercrew --home ../foundercrew-demo run --crew launch --input examples/launch-brief.md "Plan the launch of an invoicing tool for small studios"
+python -m foundercrew --home ../foundercrew-demo tasks
+```
+
+### 3. Approve the waiting step
+
+The crew pauses before preparing the publish-day posts. Use the task
+code and step from the run's **Approve** hint. The example below uses
+`FC-0001`. An existing workspace may give you a different code.
+
+```text
+python -m foundercrew --home ../foundercrew-demo approve FC-0001 --step publish-day-posts
+```
+
+### If a step fails, resume the saved task
+
+Resolve the cause shown in the error, then resume with the failed task's
+code. FounderCrew reuses completed steps and saved file inputs. If the run
+pauses for approval, follow the new **Approve** hint and use the same
+workspace. The offline demo normally completes without this recovery step.
+
+```text
+python -m foundercrew --home ../foundercrew-demo resume FC-0001
+```
+
+### 4. Read the final deliverable
+
+When the run completes, the CLI prints a **DELIVERABLE** section. To read
+it again, open the saved task using its actual code:
+
+```text
+python -m foundercrew --home ../foundercrew-demo task FC-0001
+```
+
+Task details include the attached filename, step outputs, and the final
+deliverable. Demo outputs are labeled and show how the workflow fits
+together. To see the same run in the dashboard, start the server and open
+[http://localhost:8765](http://localhost:8765).
+
+```text
+python -m foundercrew --home ../foundercrew-demo serve
 ```
 
 ### Then bring your own model
 
-Demo mode proves the flow. For real work, point FounderCrew at any model
-with your own API key:
+For real work, use a fresh terminal or clear the demo override
+(`Remove-Item Env:FOUNDERCREW_PROVIDER` in PowerShell,
+`unset FOUNDERCREW_PROVIDER` in Bash). Then configure your model provider:
 
 ```bash
 # OpenAI-compatible (OpenAI, Gemini-compatible, Ollama, LM Studio, …)
@@ -96,7 +157,7 @@ export FOUNDERCREW_API_KEY="your-gemini-key"
 export FOUNDERCREW_BASE_URL="https://generativelanguage.googleapis.com/v1beta/openai"
 export FOUNDERCREW_MODEL="gemini-flash-latest"
 
-python -m foundercrew run --crew launch \
+python -m foundercrew --home ../foundercrew-demo run --crew launch \
   "Plan the launch of our invoicing tool for small studios"
 ```
 
