@@ -49,6 +49,10 @@ _FALLBACK_RATE = (1.00, 3.00)
 class ProviderError(RuntimeError):
     """A provider call failed (network, HTTP status, bad response...)."""
 
+    def __init__(self, message: str = "", *, usage: dict[str, int] | None = None):
+        super().__init__(message)
+        self.usage = usage or {}
+
 
 class TransientProviderError(ProviderError):
     """A provider call failed temporarily and can be retried."""
@@ -86,6 +90,7 @@ class Provider:
     def _result(self, text: str, system: str, user: str,
                 input_tokens: int | None = None,
                 output_tokens: int | None = None) -> dict:
+        tokens_estimated = input_tokens is None or output_tokens is None
         if input_tokens is None:
             input_tokens = estimate_tokens(system) + estimate_tokens(user)
         if output_tokens is None:
@@ -96,6 +101,7 @@ class Provider:
             "text": text,
             "input_tokens": int(input_tokens),
             "output_tokens": int(output_tokens),
+            "tokens_estimated": tokens_estimated,
             "cost_usd": float(cost),
             "provider": self.name,
             "model": self.model,
@@ -212,6 +218,19 @@ class DemoProvider(Provider):
 # HTTP providers (urllib only — zero dependencies).
 # --------------------------------------------------------------------------
 
+def _reported_usage(data: dict) -> dict[str, int]:
+    """Extract usage reported by either HTTP provider, preserving missing counts."""
+    usage = data.get("usage")
+    if not isinstance(usage, dict):
+        return {}
+    counts = {
+        "input_tokens": usage.get("input_tokens", usage.get("prompt_tokens")),
+        "output_tokens": usage.get("output_tokens", usage.get("completion_tokens")),
+    }
+    return {key: value for key, value in counts.items()
+            if type(value) is int and value >= 0}
+
+
 def _post_json(url: str, payload: dict, headers: dict[str, str],
                provider_name: str, timeout: float = 120.0) -> dict:
     request = urllib.request.Request(
@@ -225,16 +244,21 @@ def _post_json(url: str, payload: dict, headers: dict[str, str],
             raw = response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         detail = ""
+        usage = {}
         try:
             with exc:
-                detail = exc.read().decode("utf-8", "replace")[:500]
+                body = exc.read().decode("utf-8", "replace")
+            detail = body[:500]
+            data = json.loads(body)
+            if isinstance(data, dict):
+                usage = _reported_usage(data)
         except Exception:
             pass
         error_type = (TransientProviderError if exc.code in (408, 429, 500, 502, 503, 504)
                       else ProviderError)
         raise error_type(
             f"{provider_name} API error: HTTP {exc.code} {exc.reason}"
-            + (f" — {detail}" if detail else "")
+            + (f" — {detail}" if detail else ""), usage=usage
         ) from exc
     except urllib.error.URLError as exc:
         error_type = (TransientProviderError if isinstance(exc.reason, TimeoutError)
@@ -284,22 +308,18 @@ class OpenAICompatProvider(Provider):
             },
             headers, "OpenAI-compatible", self.timeout,
         )
+        usage = _reported_usage(data)
         try:
             content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError(
                 f"OpenAI-compatible API response missing choices: "
-                f"{json.dumps(data)[:300]}"
+                f"{json.dumps(data)[:300]}", usage=usage
             ) from exc
         if isinstance(content, list):  # some providers return content parts
             content = "".join(
                 part.get("text", "") for part in content if isinstance(part, dict))
-        usage = data.get("usage") or {}
-        return self._result(
-            str(content), system, user,
-            input_tokens=usage.get("prompt_tokens"),
-            output_tokens=usage.get("completion_tokens"),
-        )
+        return self._result(str(content), system, user, **usage)
 
 
 class AnthropicProvider(Provider):
@@ -338,20 +358,17 @@ class AnthropicProvider(Provider):
             },
             "Anthropic", self.timeout,
         )
+        usage = _reported_usage(data)
         blocks = data.get("content")
         if not isinstance(blocks, list):
             raise ProviderError(
-                f"Anthropic API response missing content: {json.dumps(data)[:300]}")
+                f"Anthropic API response missing content: {json.dumps(data)[:300]}",
+                usage=usage)
         text = "".join(
             block.get("text", "") for block in blocks
             if isinstance(block, dict) and block.get("type") == "text"
         )
-        usage = data.get("usage") or {}
-        return self._result(
-            text, system, user,
-            input_tokens=usage.get("input_tokens"),
-            output_tokens=usage.get("output_tokens"),
-        )
+        return self._result(text, system, user, **usage)
 
 
 def get_provider(name: str | None = None) -> Provider:

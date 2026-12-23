@@ -236,8 +236,19 @@ click in the dashboard, one tool call over MCP, one request over REST).
 
 ### Costs and history
 
-Each task records the model used and its token/cost usage, so you can see
-exactly what a goal cost and which step spent it. The full history —
+Task details show the manager's planning call and each step attempt,
+including retries and attempts made after resuming. Planning usage counts
+even when FounderCrew falls back to the crew template. Demo mode skips the
+planning call and has zero model cost.
+
+Totals include recorded tokens and estimated USD cost. FounderCrew uses
+provider-reported token counts when available and labels estimates for
+successful calls. A failed attempt can contribute any usage the provider
+reports. Missing counts appear as unknown and are excluded from totals.
+Cost estimates use FounderCrew's rate table, which may differ from provider
+billing. Older tasks keep their previously recorded usage.
+
+The full history —
 goals, task graphs, handoffs, approvals, deliverables — lives on disk in
 your workspace, not in someone else's cloud.
 

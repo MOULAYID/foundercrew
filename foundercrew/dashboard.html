@@ -305,6 +305,21 @@ function renderTaskList(){
     btn.addEventListener("click", () => { selectedCode = btn.dataset.code; renderTasks(); }));
 }
 
+function usageCost(value){
+  return value == null ? "unknown" : `$${Number(value).toFixed(6)}`;
+}
+
+function usageAttempts(attempts){
+  return attempts.map((attempt, i) => {
+    const tokens = value => value == null ? "unknown" : fmtNum(value);
+    const model = attempt.model ? `/${esc(attempt.model)}` : "";
+    const tokenNote = attempt.tokens_estimated ? " (includes estimates)" : "";
+    return `<div class="detail-meta">Attempt ${i + 1} · ${esc(attempt.status)}
+      · ${esc(attempt.provider)}${model} · ${tokens(attempt.input_tokens)} in /
+      ${tokens(attempt.output_tokens)} out${tokenNote} · Estimated cost ${usageCost(attempt.cost_usd)}</div>`;
+  }).join("");
+}
+
 function stepNode(step, task){
   const cls = statusClass(step.status);
   const waiting = cls === "waiting";
@@ -320,6 +335,7 @@ function stepNode(step, task){
     </div>
     ${step.instruction ? `<div class="instr">${esc(step.instruction)}</div>` : ""}
     ${deps}
+    ${usageAttempts(step.attempts || [])}
     ${waiting ? `<div class="gate-note">✋ Paused for your approval${step.requires_approval ? " (approval gate)" : ""}.</div>
       <div class="actions">
         <button class="approve" data-act="approve" data-code="${esc(task.code)}" data-step="${esc(step.id)}">✓ Approve &amp; continue</button>
@@ -341,6 +357,12 @@ function renderDetail(task){
   const stepsById = new Map(steps.map(step => [step.id, step]));
   const totals = task.totals || {};
   const inputs = task.inputs || [];
+  const planning = task.planning;
+  const planSource = {
+    demo: "demo template (no planning call)",
+    manager: "manager-generated plan",
+    fallback: "crew template fallback",
+  };
   let graph = "";
   steps.forEach(step => {
     for (const id of step.depends_on || []){
@@ -367,11 +389,14 @@ function renderDetail(task){
       <span class="badge ${statusClass(task.status)}">${esc(statusLabel(task.status))}</span>
     </div>
     <div class="totals" style="margin-top:16px">
-      <div class="stat"><div class="v">${fmtMoney(totals.cost_usd)}</div><div class="k">Cost</div></div>
-      <div class="stat"><div class="v">${fmtNum(totals.input_tokens)}</div><div class="k">Tokens in</div></div>
-      <div class="stat"><div class="v">${fmtNum(totals.output_tokens)}</div><div class="k">Tokens out</div></div>
+      <div class="stat"><div class="v">${usageCost(totals.cost_usd)}</div><div class="k">Estimated cost</div></div>
+      <div class="stat"><div class="v">${fmtNum(totals.input_tokens)}</div><div class="k">Recorded tokens in</div></div>
+      <div class="stat"><div class="v">${fmtNum(totals.output_tokens)}</div><div class="k">Recorded tokens out</div></div>
       <div class="stat"><div class="v">${steps.filter(s => statusClass(s.status) === "completed").length}/${steps.length}</div><div class="k">Steps done</div></div>
     </div>
+    <div class="detail-meta">Planning: ${esc(planning
+      ? planSource[planning.source] : "usage history unavailable for this task")}</div>
+    ${planning ? usageAttempts(planning.attempts) : ""}
     <div class="graph">${graph}</div>
     ${task.deliverable ? `
       <div class="deliverable"><h2>📦 Deliverable</h2>
