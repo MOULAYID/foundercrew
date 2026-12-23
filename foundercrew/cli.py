@@ -5,6 +5,7 @@
     foundercrew employees
     foundercrew run "<goal>" [--crew X] [--approve-all]
     foundercrew tasks | task <code>
+    foundercrew resume <code>
     foundercrew approve <code> [--step id] | reject <code> [--step id]
     foundercrew serve [--port 8765]
     foundercrew mcp
@@ -243,6 +244,8 @@ def _progress_printer(event: str, payload: dict) -> None:
         print(f"  ▶ @{step['owner']} — {step['title']}")
     elif event == "step_completed" and step:
         print(f"  ✓ @{step['owner']} — {step['title']} done")
+    elif event == "step_retrying" and step:
+        print(f"  ↻ @{step['owner']} — {step['title']} retrying after a temporary provider error")
     elif event == "step_failed" and step:
         print(f"  ✗ @{step['owner']} — {step['title']} failed")
     elif event == "waiting_approval" and step:
@@ -282,6 +285,9 @@ def _report_task(task: dict) -> int:
         return 0
     print(f"Error: {task['code']} {task.get('status')}: "
           f"{task.get('error') or 'unknown error'}", file=sys.stderr)
+    if task.get("status") == "failed" and any(
+            step["status"] == "failed" for step in task["steps"]):
+        print(f"  Resume:   foundercrew resume {task['code']}", file=sys.stderr)
     return 1
 
 
@@ -304,6 +310,10 @@ def cmd_approve(args: argparse.Namespace, home: Path) -> int:
     engine = _make_engine(home)
     task = engine.approve(args.code, step_id=args.step)
     return _report_task(task)
+
+
+def cmd_resume(args: argparse.Namespace, home: Path) -> int:
+    return _report_task(_make_engine(home).resume(args.code))
 
 
 def cmd_reject(args: argparse.Namespace, home: Path) -> int:
@@ -399,6 +409,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("task", parents=[common], help="show one task in detail")
     p.add_argument("code", help="task code, e.g. FC-0001")
     p.set_defaults(func=cmd_task)
+
+    p = sub.add_parser("resume", parents=[common], help="resume a saved task from its failed step")
+    p.add_argument("code", help="task code, e.g. FC-0001")
+    p.set_defaults(func=cmd_resume)
 
     for name, func, help_text in (
             ("approve", cmd_approve, "approve a gated step and resume"),

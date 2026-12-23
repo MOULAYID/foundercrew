@@ -50,6 +50,10 @@ class ProviderError(RuntimeError):
     """A provider call failed (network, HTTP status, bad response...)."""
 
 
+class TransientProviderError(ProviderError):
+    """A provider call failed temporarily and can be retried."""
+
+
 def estimate_tokens(text: str) -> int:
     """Crude token estimate: ~4 characters per token."""
     return max(1, len(text) // 4) if text else 0
@@ -222,19 +226,24 @@ def _post_json(url: str, payload: dict, headers: dict[str, str],
     except urllib.error.HTTPError as exc:
         detail = ""
         try:
-            detail = exc.read().decode("utf-8", "replace")[:500]
+            with exc:
+                detail = exc.read().decode("utf-8", "replace")[:500]
         except Exception:
             pass
-        raise ProviderError(
+        error_type = (TransientProviderError if exc.code in (408, 429, 500, 502, 503, 504)
+                      else ProviderError)
+        raise error_type(
             f"{provider_name} API error: HTTP {exc.code} {exc.reason}"
             + (f" — {detail}" if detail else "")
         ) from exc
     except urllib.error.URLError as exc:
-        raise ProviderError(
+        error_type = (TransientProviderError if isinstance(exc.reason, TimeoutError)
+                      else ProviderError)
+        raise error_type(
             f"{provider_name} API unreachable ({url}): {exc.reason}"
         ) from exc
     except TimeoutError as exc:
-        raise ProviderError(f"{provider_name} API timed out ({url})") from exc
+        raise TransientProviderError(f"{provider_name} API timed out ({url})") from exc
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
