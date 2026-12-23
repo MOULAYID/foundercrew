@@ -299,6 +299,7 @@ approve a gated step — the same task graph, the same approval gates.
 | `python -m foundercrew init` | Initialise the workspace: crews, employees, local data |
 | `python -m foundercrew run --crew <crew> "<goal>"` | Give a goal to a crew's manager and run the graph |
 | `python -m foundercrew tasks` | List tasks: codes, owners, status, cost |
+| `python -m foundercrew export <FC-code>` | Save a JSON run summary and any Markdown deliverable |
 | `python -m foundercrew resume <FC-code>` | Retry a failed step in a saved task |
 | `python -m foundercrew approve <FC-code>` | Approve a gated task (`--reject` to send it back) |
 | `python -m foundercrew serve` | Start the local dashboard |
@@ -324,6 +325,23 @@ If a step still fails, fix the underlying problem and run `python -m foundercrew
 resume <FC-code>` in the same workspace. Completed steps and their handoffs are
 reused. A step you already approved stays approved, and any later unapproved
 gate still pauses the run.
+
+### Export a run
+
+```text
+python -m foundercrew export FC-0001
+```
+
+The export writes `run.json` and, when available, `deliverable.md` under
+`<home>/data/exports/FC-0001/`. The summary includes the step graph, approval
+state, errors, provider attempts, recorded tokens, and estimated costs when
+available. Paused and failed runs can be exported before a deliverable exists.
+
+Use `--output-dir PATH` to choose another parent folder. Each export needs a
+new task folder, so use a different parent when exporting the same run again.
+Attachments are listed by filename. Add `--include-inputs` to include their
+saved contents in the JSON. Review the export before sharing it, since goals,
+errors, and model-generated deliverables can contain private text.
 
 ## REST API
 
