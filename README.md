@@ -233,6 +233,19 @@ approve a gated step — the same task graph, the same approval gates.
 
 Run any command with `--help` for its options.
 
+Attach UTF-8 Markdown (`.md` or `.markdown`), text (`.txt`), and CSV files
+with a separate `--input` for each file:
+
+```bash
+python -m foundercrew run --crew research --input brief.md --input notes.txt --input data.csv "Summarize the findings"
+```
+
+FounderCrew saves the contents with the task in `data/tasks.json`. The
+manager and crew receive these snapshots in their prompts, including when
+work resumes after the original files change or move. The CLI task detail
+command and dashboard show the filenames. Attached contents are sent to
+the configured model provider when using a real model.
+
 FounderCrew retries temporary provider errors twice, after one and two seconds.
 If a step still fails, fix the underlying problem and run `python -m foundercrew
 resume <FC-code>` in the same workspace. Completed steps and their handoffs are
