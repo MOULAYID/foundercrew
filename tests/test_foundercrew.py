@@ -10,6 +10,7 @@ import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError
 from unittest.mock import call, patch
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,7 +20,8 @@ sys.path.insert(0, str(ROOT))
 
 from foundercrew.engine import Engine
 from foundercrew.loading import load_crews, load_employees, validate_home
-from foundercrew.providers import DemoProvider, Provider, TransientProviderError, get_provider
+from foundercrew.providers import (DemoProvider, OpenAICompatProvider, Provider,
+                                   ProviderError, TransientProviderError, get_provider)
 from foundercrew.store import Store
 
 
@@ -187,8 +189,107 @@ class EngineTests(unittest.TestCase):
         self.assertGreaterEqual(task["totals"]["cost_usd"], 0)
         self.assertGreater(task["totals"]["input_tokens"], 0)
         self.assertGreater(task["totals"]["output_tokens"], 0)
+        self.assertEqual(task["planning"], {"source": "demo", "attempts": []})
+        self.assertTrue(task["steps"][0]["attempts"][0]["tokens_estimated"])
         for step in task["steps"]:
             self.assertGreaterEqual(step["cost_usd"], 0)
+
+    def test_planning_usage_counts_with_valid_plan_and_template_fallback(self):
+        steps = [{"id": "brief", "title": "Brief", "owner": "strategist",
+                  "instruction": "Draft the brief."}]
+        for reply, source, status in (
+                (json.dumps({"steps": steps}), "manager", "completed"),
+                ("not a valid plan", "fallback", "completed"),
+                (ProviderError("unusable reply", usage={"input_tokens": 40,
+                                                       "output_tokens": 20}),
+                 "fallback", "failed")):
+            with self.subTest(source=source, status=status):
+                provider = Provider()
+
+                def complete(system, user):
+                    if "You manage this crew:" in user:
+                        if isinstance(reply, ProviderError):
+                            raise reply
+                        return provider._result(reply, system, user, 40, 20)
+                    return provider._result("Step output", system, user, 10, 5)
+
+                provider.complete = complete
+                task = Engine(self.home, provider=provider).run_goal(
+                    "Plan a campaign", "marketing", approve_all=True)
+                self.assertEqual(task["status"], "completed")
+                self.assertEqual(task["planning"]["source"], source)
+                attempt, = task["planning"]["attempts"]
+                self.assertEqual(attempt["status"], status)
+                self.assertEqual(attempt["input_tokens"], 40)
+                self.assertEqual(attempt["output_tokens"], 20)
+                for key in ("input_tokens", "output_tokens", "cost_usd"):
+                    expected = attempt[key] + sum(step[key] for step in task["steps"])
+                    self.assertAlmostEqual(task["totals"][key], expected)
+
+    def test_retry_usage_survives_resume_and_keeps_unknown_counts(self):
+        from foundercrew.cli import main
+
+        provider = Provider()
+        copy_errors = [
+            TransientProviderError("unavailable", usage={"input_tokens": 11, "output_tokens": 2}),
+            TransientProviderError("unavailable", usage={"input_tokens": 7}),
+            TransientProviderError("unavailable"),
+        ]
+
+        def complete(system, user):
+            if "Your task (Copy draft)" in user and copy_errors:
+                raise copy_errors.pop(0)
+            return provider._result("Example output", system, user, 10, 5)
+
+        provider.complete = complete
+        with patch("foundercrew.engine.sleep"):
+            failed = Engine(self.home, provider=provider).run_goal("Plan a campaign")
+            self.assertEqual(failed["status"], "failed")
+            failed_copy = failed["steps"][1]
+            failures = failed_copy["attempts"]
+            self.assertEqual([attempt["input_tokens"] for attempt in failures], [11, 7, None])
+            self.assertEqual([attempt["output_tokens"] for attempt in failures], [2, None, None])
+            self.assertEqual([attempt["cost_usd"] for attempt in failures], [0.000017, None, None])
+            self.assertEqual(failed["totals"],
+                             {"input_tokens": 38, "output_tokens": 12, "cost_usd": 0.000067})
+
+            copy_errors.append(TransientProviderError(
+                "unavailable", usage={"input_tokens": 4, "output_tokens": 1}))
+            engine = Engine(self.home, provider=provider)
+            resumed = engine.resume(failed["code"])
+            self.assertEqual(resumed["status"], "waiting_approval")
+            self.assertEqual(resumed["steps"][0], failed["steps"][0])
+            self.assertEqual(resumed["planning"], failed["planning"])
+            attempts = resumed["steps"][1]["attempts"]
+            self.assertEqual(attempts[:3], failures)
+            self.assertEqual([attempt["status"] for attempt in attempts],
+                             ["failed", "failed", "failed", "failed", "completed"])
+            self.assertEqual(resumed["totals"],
+                             {"input_tokens": 72, "output_tokens": 28, "cost_usd": 0.000149})
+
+        completed = engine.approve(failed["code"])
+        self.assertEqual(completed["totals"],
+                         {"input_tokens": 92, "output_tokens": 38, "cost_usd": 0.000199})
+        with redirect_stdout(io.StringIO()) as details:
+            self.assertEqual(main(["task", failed["code"], "--home", str(self.home)]), 0)
+        output = details.getvalue()
+        self.assertIn("Planning: crew template fallback", output)
+        self.assertIn("Attempt 3 [failed] base — unknown in / unknown out", output)
+        self.assertIn("Attempt 5 [completed]", output)
+        self.assertIn("Recorded tokens: 92 in / 38 out   Estimated cost: $0.000199", output)
+
+    def test_approval_preserves_legacy_step_usage(self):
+        task = self.engine.run_goal("Plan a legacy campaign")
+        del task["planning"]
+        for step in task["steps"]:
+            del step["attempts"]
+        Store(self.home).update(task)
+
+        completed = self.engine.approve(task["code"])
+        self.assertEqual(completed["steps"][0], task["steps"][0])
+        self.assertEqual(completed["totals"]["input_tokens"],
+                         sum(step["input_tokens"] for step in completed["steps"]))
+        self.assertGreater(completed["totals"]["input_tokens"], task["totals"]["input_tokens"])
 
     def test_resume_uses_input_snapshots_after_files_change(self):
         from foundercrew.cli import main
@@ -281,6 +382,14 @@ class EngineTests(unittest.TestCase):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_http_error_preserves_reported_usage(self):
+        body = io.BytesIO(b'{"usage":{"prompt_tokens":12,"completion_tokens":0}}')
+        error = HTTPError("https://example.test", 503, "Unavailable", {}, body)
+        with patch("foundercrew.providers.urllib.request.urlopen", side_effect=error):
+            with self.assertRaises(TransientProviderError) as raised:
+                OpenAICompatProvider().complete("System prompt", "User prompt")
+        self.assertEqual(raised.exception.usage, {"input_tokens": 12, "output_tokens": 0})
+
     def test_demo_is_default_without_keys(self):
         import os
         env = {k: v for k, v in os.environ.items()

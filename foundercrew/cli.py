@@ -195,6 +195,20 @@ def cmd_tasks(args: argparse.Namespace, home: Path) -> int:
     return 0
 
 
+def _print_attempts(attempts: list[dict]) -> None:
+    for number, attempt in enumerate(attempts, 1):
+        counts = [str(attempt[key]) if attempt[key] is not None else "unknown"
+                  for key in ("input_tokens", "output_tokens")]
+        cost = attempt["cost_usd"]
+        cost_text = f"${cost:.6f}" if cost is not None else "unknown"
+        token_note = " (includes estimates)" if attempt.get("tokens_estimated") else ""
+        model = f"/{attempt['model']}" if attempt["model"] else ""
+        print(f"  Attempt {number} [{attempt['status']}] "
+              f"{attempt['provider']}{model} — "
+              f"{counts[0]} in / {counts[1]} out{token_note}   "
+              f"Estimated cost: {cost_text}")
+
+
 def cmd_task(args: argparse.Namespace, home: Path) -> int:
     task = Store(home).get(args.code)
     if task is None:
@@ -207,9 +221,20 @@ def cmd_task(args: argparse.Namespace, home: Path) -> int:
         print("Inputs: " + ", ".join(json.dumps(item["name"], ensure_ascii=False)
                                     for item in task["inputs"]))
     totals = task.get("totals") or {}
-    print(f"Tokens: {totals.get('input_tokens', 0)} in / "
+    print(f"Recorded tokens: {totals.get('input_tokens', 0)} in / "
           f"{totals.get('output_tokens', 0)} out   "
-          f"Cost: ${totals.get('cost_usd', 0.0):.4f}")
+          f"Estimated cost: ${totals.get('cost_usd', 0.0):.6f}")
+    planning = task.get("planning")
+    if planning is None:
+        print("Planning: usage history unavailable for this task.")
+    else:
+        source = {
+            "demo": "demo template (no planning call)",
+            "manager": "manager-generated plan",
+            "fallback": "crew template fallback",
+        }[planning["source"]]
+        print(f"Planning: {source}")
+        _print_attempts(planning["attempts"])
     if task.get("error"):
         print(f"Error: {task['error']}")
     for step in task.get("steps", []):
@@ -217,6 +242,7 @@ def cmd_task(args: argparse.Namespace, home: Path) -> int:
         gate = " [approval gate]" if step.get("requires_approval") else ""
         print(f"\n{icon} {step['id']} — {step['title']} (@{step['owner']}) "
               f"[{step['status']}]{gate}")
+        _print_attempts(step.get("attempts", []))
         if step.get("output"):
             print(step["output"])
     if task.get("deliverable"):

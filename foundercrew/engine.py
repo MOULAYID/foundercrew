@@ -8,11 +8,12 @@ Task dict shape::
      "status": running|waiting_approval|completed|failed|rejected,
      "created_at": ISO-8601, "updated_at": ISO-8601, "error": str|None,
      "inputs": [{"name": str, "text": str}],
+     "planning": {"source": demo|manager|fallback, "attempts": [...]},
      "steps": [{"id", "title", "owner", "depends_on", "instruction",
                 "status": pending|running|awaiting_approval|completed|failed|rejected,
                 "output", "requires_approval", "approved",
                 "provider", "model", "input_tokens", "output_tokens",
-                "cost_usd", "started_at", "finished_at"}],
+                "cost_usd", "started_at", "finished_at", "attempts"}],
      "deliverable": str|None,
      "totals": {"input_tokens", "output_tokens", "cost_usd"}}
 
@@ -32,7 +33,8 @@ from time import sleep
 from typing import Callable
 
 from .loading import Crew, Employee, load_crews, load_employees
-from .providers import Provider, TransientProviderError, get_provider
+from .providers import (Provider, ProviderError, TransientProviderError,
+                        estimate_cost, get_provider)
 from .store import Store
 
 DELIVERABLE_STEP_ID = "deliverable"
@@ -46,6 +48,14 @@ def _now() -> str:
 
 def _today() -> str:
     return datetime.now(timezone.utc).date().isoformat()
+
+
+def _sum_usage(records: list[dict]) -> dict:
+    return {
+        "input_tokens": sum(record.get("input_tokens") or 0 for record in records),
+        "output_tokens": sum(record.get("output_tokens") or 0 for record in records),
+        "cost_usd": round(sum(record.get("cost_usd") or 0 for record in records), 6),
+    }
 
 
 class Engine:
@@ -73,7 +83,7 @@ class Engine:
         employees, crew = self._load_crew(crew_name)
 
         inputs = self._snapshot_inputs(input_paths)
-        plan = self._plan_steps(goal, crew, employees, inputs)
+        plan, planning = self._plan_steps(goal, crew, employees, inputs)
         task = {
             "code": self.store.next_code(),
             "goal": goal,
@@ -83,9 +93,10 @@ class Engine:
             "updated_at": _now(),
             "error": None,
             "inputs": inputs,
+            "planning": planning,
             "steps": [self._new_step(step, goal) for step in plan],
             "deliverable": None,
-            "totals": {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0},
+            "totals": _sum_usage(planning["attempts"]),
         }
         self.store.add(task)
         self._emit("task_created", task)
@@ -134,7 +145,7 @@ class Engine:
 
     def _plan_steps(self, goal: str, crew: Crew,
                     employees: dict[str, Employee],
-                    inputs: list[dict[str, str]]) -> list[dict]:
+                    inputs: list[dict[str, str]]) -> tuple[list[dict], dict]:
         """Ask the manager LLM for a plan; fall back to the crew template.
 
         Demo mode always uses the template (deterministic, offline). Any
@@ -143,16 +154,19 @@ class Engine:
         """
         template = [dict(step) for step in crew.steps]
         if self.provider.is_demo:
-            return template
+            return template, {"source": "demo", "attempts": []}
+        attempts: list[dict] = []
         try:
-            planned = self._manager_plan(goal, crew, employees, inputs)
+            planned = self._manager_plan(goal, crew, employees, inputs, attempts)
         except Exception:
-            return template
-        return planned if planned else template
+            planned = None
+        if planned:
+            return planned, {"source": "manager", "attempts": attempts}
+        return template, {"source": "fallback", "attempts": attempts}
 
     def _manager_plan(self, goal: str, crew: Crew,
                       employees: dict[str, Employee],
-                      inputs: list[dict[str, str]]) -> list[dict] | None:
+                      inputs: list[dict[str, str]], attempts: list[dict]) -> list[dict] | None:
         manager = employees.get(crew.manager)
         roster = "\n".join(
             f"- @{handle}: {employees[handle].name} — {employees[handle].role}"
@@ -184,7 +198,7 @@ class Engine:
             '"instruction": "specific instruction for this step", '
             '"requires_approval": false}]}'
         )
-        result = self.provider.complete(system, user)
+        result = self._record_completion(attempts, system, user)
         return self._validate_plan(result["text"], crew)
 
     @staticmethod
@@ -332,9 +346,6 @@ class Engine:
         step["output"] = result["text"]
         step["provider"] = result["provider"]
         step["model"] = result["model"]
-        step["input_tokens"] = int(result["input_tokens"])
-        step["output_tokens"] = int(result["output_tokens"])
-        step["cost_usd"] = float(result["cost_usd"])
         step["status"] = "completed"
         step["finished_at"] = _now()
         self._append_memory(employee, task, step)
@@ -343,13 +354,46 @@ class Engine:
         return True
 
     def _complete_step(self, task: dict, step: dict, system: str, user: str) -> dict:
+        attempts = step.setdefault("attempts", [])
         for delay in _RETRY_DELAYS:
             try:
-                return self.provider.complete(system, user)
+                return self._record_completion(attempts, system, user)
             except TransientProviderError:
+                self._persist(task)
                 self._emit("step_retrying", task, step)
                 sleep(delay)
-        return self.provider.complete(system, user)
+        return self._record_completion(attempts, system, user)
+
+    def _record_completion(self, attempts: list[dict], system: str, user: str) -> dict:
+        try:
+            result = self.provider.complete(system, user)
+        except Exception as exc:
+            usage = exc.usage if isinstance(exc, ProviderError) else {}
+            input_tokens = usage.get("input_tokens")
+            output_tokens = usage.get("output_tokens")
+            cost = None
+            if input_tokens is not None and output_tokens is not None:
+                cost = (0.0 if self.provider.is_demo else
+                        estimate_cost(self.provider.model, input_tokens, output_tokens))
+            attempts.append({
+                "status": "failed",
+                "provider": self.provider.name,
+                "model": self.provider.model,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "cost_usd": cost,
+            })
+            raise
+        attempts.append({
+            "status": "completed",
+            "provider": result["provider"],
+            "model": result["model"],
+            "input_tokens": int(result["input_tokens"]),
+            "output_tokens": int(result["output_tokens"]),
+            "cost_usd": float(result["cost_usd"]),
+            "tokens_estimated": result.get("tokens_estimated"),
+        })
+        return result
 
     # ------------------------------------------------------------------
     # Prompts
@@ -444,6 +488,7 @@ class Engine:
             "input_tokens": 0,
             "output_tokens": 0,
             "cost_usd": 0.0,
+            "attempts": [],
             "started_at": None,
             "finished_at": None,
         }
@@ -490,11 +535,11 @@ class Engine:
 
     def _persist(self, task: dict) -> None:
         task["updated_at"] = _now()
-        task["totals"] = {
-            "input_tokens": sum(s.get("input_tokens", 0) for s in task["steps"]),
-            "output_tokens": sum(s.get("output_tokens", 0) for s in task["steps"]),
-            "cost_usd": round(sum(s.get("cost_usd", 0.0) for s in task["steps"]), 6),
-        }
+        for step in task["steps"]:
+            if step.get("attempts"):
+                step.update(_sum_usage(step["attempts"]))
+        task["totals"] = _sum_usage(task.get("planning", {}).get("attempts", [])
+                                   + task["steps"])
         self.store.update(task)
 
     def _emit(self, event: str, task: dict, step: dict | None = None) -> None:
