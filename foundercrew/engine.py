@@ -121,6 +121,10 @@ class Engine:
 
     def resume(self, code: str) -> dict:
         """Retry the failed step of a saved task without replanning."""
+        return self.prepare_resume(code)()
+
+    def prepare_resume(self, code: str) -> Callable[[], dict]:
+        """Claim a failed task and return the work to run after the claim."""
         previous, crew, employees = self._load_task(code)
         if previous["status"] != "failed":
             raise ValueError(
@@ -132,7 +136,7 @@ class Engine:
         failed.update(status="pending", started_at=None, finished_at=None)
         task.update(status="running", error=None, updated_at=_now())
         self.store.update(task, expected=previous)
-        return self._execute(task, crew, employees, approve_all=False)
+        return lambda: self._execute(task, crew, employees, approve_all=False)
 
     def reject(self, code: str, step_id: str | None = None) -> dict:
         """Reject the awaiting step; the task ends as ``rejected``."""

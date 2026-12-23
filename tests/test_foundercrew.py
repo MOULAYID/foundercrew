@@ -10,6 +10,7 @@ import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from time import monotonic, sleep
 from urllib.error import HTTPError
 from unittest.mock import call, patch
 
@@ -615,6 +616,93 @@ class RestTests(unittest.TestCase):
     def _get(self, path):
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}") as r:
             return r.status, json.loads(r.read())
+
+    def _post(self, path):
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}", data=b"{}", method="POST",
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(request) as response:
+            return response.status, json.loads(response.read())
+
+    def _wait_for_task(self, code, status):
+        deadline = monotonic() + 5
+        last_status = None
+        while monotonic() < deadline:
+            task = Store(self.home).get(code)
+            if task is not None:
+                last_status = task["status"]
+                if last_status == status:
+                    return task
+            sleep(0.01)
+        self.fail(f"{code} did not reach {status}; last status was {last_status}")
+
+    def test_rest_resume_reuses_completed_step_and_pauses_at_gate(self):
+        provider = DemoProvider()
+        complete = provider.complete
+        copy_started = threading.Event()
+        continue_copy = threading.Event()
+        fail_copy = True
+
+        def respond(system, user):
+            if "Your task (Copy draft)" in user:
+                if fail_copy:
+                    raise ProviderError("temporary copy failure")
+                copy_started.set()
+                if not continue_copy.wait(5):
+                    raise RuntimeError("Resume test did not release the provider")
+            return complete(system, user)
+
+        with patch.object(provider, "complete", side_effect=respond) as calls, \
+                patch("foundercrew.engine.get_provider", return_value=provider):
+            failed = Engine(self.home, provider=provider).run_goal("Plan a campaign")
+            self.assertEqual(failed["status"], "failed")
+            code = failed["code"]
+            original_brief = failed["steps"][0]
+            fail_copy = False
+
+            try:
+                self.assertEqual(self._post(f"/v1/tasks/{code}/resume"),
+                                 (202, {"status": "started", "code": code, "action": "resume"}))
+                self.assertTrue(copy_started.wait(5))
+                _, running = self._get(f"/v1/tasks/{code}")
+                self.assertEqual(running["status"], "running")
+                with self.assertRaises(HTTPError) as duplicate:
+                    self._post(f"/v1/tasks/{code}/resume")
+                with duplicate.exception as response:
+                    self.assertEqual(response.code, 409)
+            finally:
+                continue_copy.set()
+
+            waiting = self._wait_for_task(code, "waiting_approval")
+            self.assertEqual(waiting["steps"][0], original_brief)
+            self.assertIn(original_brief["output"], calls.call_args_list[2].args[1])
+            self.assertEqual(calls.call_count, 5)
+            gate = waiting["steps"][-1]
+            self.assertEqual((gate["id"], gate["status"]), ("publish-pack", "awaiting_approval"))
+            self.assertIsNone(gate["output"])
+
+            self.assertEqual(self._post(f"/v1/tasks/{code}/approve")[0], 202)
+            completed = self._wait_for_task(code, "completed")
+            self.assertTrue(completed["deliverable"])
+            self.assertEqual(calls.call_count, 7)
+
+    def test_rest_resume_returns_errors_for_missing_or_ineligible_tasks(self):
+        store = Store(self.home)
+        store.add({"code": "FC-0001", "crew": "marketing",
+                   "status": "waiting_approval", "steps": []})
+        store.add({"code": "FC-0002", "crew": "marketing",
+                   "status": "failed", "steps": []})
+        with patch("foundercrew.engine.get_provider", return_value=DemoProvider()):
+            for code, expected, message in (
+                    ("FC-0001", 409, "is not failed"),
+                    ("FC-0002", 409, "no failed step to resume"),
+                    ("FC-9999", 404, "task not found")):
+                with self.subTest(code=code):
+                    with self.assertRaises(HTTPError) as raised:
+                        self._post(f"/v1/tasks/{code}/resume")
+                    with raised.exception as response:
+                        self.assertEqual(response.code, expected)
+                        self.assertIn(message, json.load(response)["error"])
 
     def test_cleanup_closes_listening_socket(self):
         self.assertNotEqual(self.server.socket.fileno(), -1)
