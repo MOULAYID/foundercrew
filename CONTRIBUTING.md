@@ -77,17 +77,17 @@ skill is a recipe, not an essay.
 ## Adding a crew
 
 A crew is a JSON file describing a manager, the employees, and how work
-flows between them. The manager decomposes a goal into a task graph based
-on this definition; `depends_on` expresses handoffs, and tasks with no
-dependency between them can run in parallel.
+flows between them. Demo mode runs the crew's configured graph. A real
+model can propose a graph based on that template. The engine executes
+ready steps in order, and `depends_on` identifies the outputs handed to
+each step.
 
 ### Crew JSON schema
 
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
-| `name` | string | yes | Crew slug, lowercase kebab-case (`marketing`) |
-| `title` | string | yes | Human-readable name (`Marketing`) |
-| `description` | string | yes | One line: what this crew is for |
+| `name` | string | no | Crew slug, lowercase kebab-case (`marketing`). Defaults to the filename stem. |
+| `description` | string | no | One line describing what the crew does |
 | `manager` | string | yes | Handle of the manager employee |
 | `members` | array of strings | yes | Handles of all employees in the crew (including the manager) |
 | `steps` | array of step objects | yes | The default task graph template (below) |
@@ -101,33 +101,64 @@ Each object in `steps`:
 | `instruction` | string | yes | What to produce; may contain `{goal}` and should name its handoff inputs |
 | `title` | string | yes | Short task title shown in the graph |
 | `depends_on` | array of strings | no | Step ids whose outputs hand off into this step |
-| `requires_approval` | boolean | no | If `true`, the step pauses for the user's approve/reject |
+| `requires_approval` | boolean | no | If `true`, approval is required before the step runs |
 
-### Example
+### Build a two-step release notes crew
 
-```json
-{
-  "name": "marketing",
-  "description": "Campaigns, landing pages, and content, reviewed before anything ships.",
-  "manager": "marketing-manager",
-  "members": [
-    "marketing-manager",
-    "strategist",
-    "copywriter",
-    "seo",
-    "reviewer"
-  ],
-  "steps": [
-    { "id": "brief",  "owner": "strategist", "instruction": "Write the brief for {goal}, using no handoff inputs (first step).", "title": "Positioning & campaign brief" },
-    { "id": "copy",   "owner": "copywriter", "instruction": "Draft copy for {goal} from the brief handoff.", "title": "Landing page copy", "depends_on": ["brief"] },
-    { "id": "seo",    "owner": "seo", "instruction": "Write the SEO brief for {goal} from the brief handoff.",        "title": "Keywords & meta",   "depends_on": ["brief"] },
-    { "id": "review", "owner": "reviewer", "instruction": "Review copy + SEO handoffs for {goal}.",   "title": "Review & final polish",
-      "depends_on": ["copy", "seo"], "requires_approval": true }
-  ]
-}
+The [release-notes crew](examples/release-notes-crew.json) reuses the
+bundled strategist and marketing manager. The strategist writes a release
+brief. The manager's `review` step depends on that brief and waits for
+approval before drafting an announcement. The engine then adds a final
+deliverable step.
+
+From the checkout, initialize a separate workspace and copy in the crew.
+Use `python3` if that's the name of your Python 3.11+ command.
+
+```text
+python -m foundercrew --home ../foundercrew-contrib init --crew marketing
+python -c "from shutil import copyfile; copyfile('examples/release-notes-crew.json', '../foundercrew-contrib/crews/release-notes.json')"
+python -m foundercrew --home ../foundercrew-contrib crew show release-notes
 ```
 
-Note the shape: `copy` and `seo` both depend only on `brief`, so they are independent branches; `review` joins them and sits behind an approval gate.
+Set `FOUNDERCREW_PROVIDER` to `demo` using the
+[quickstart's shell instructions](README.md#2-run-a-demo-goal-with-a-brief),
+then run the crew. The CLI should show the brief completed and `review`
+waiting for approval.
+
+```text
+python -m foundercrew --home ../foundercrew-contrib run --crew release-notes "Draft release notes for CSV export"
+```
+
+Use the task code and step printed in the **Approve** hint. The example
+uses the first task code in a fresh workspace.
+
+```text
+python -m foundercrew --home ../foundercrew-contrib approve FC-0001 --step review
+python -m foundercrew --home ../foundercrew-contrib task FC-0001
+```
+
+Check that `review` completed and the saved task includes a demo-labeled
+deliverable. To test rejection, start another run and use the **Reject**
+hint for its waiting step.
+
+### Test the example
+
+The [demo test](tests/test_foundercrew.py) loads the same JSON in a
+temporary workspace and uses `DemoProvider` explicitly. It checks that
+the brief finishes before the review, the review produces no output
+until approved, and the manager receives the saved brief. Run it from
+the checkout:
+
+```text
+python -m unittest discover -s tests -k example_release_notes_crew
+```
+
+Use the same pattern for a new crew. Keep its JSON and employee files in
+the workspace while iterating. To ship a built-in crew, keep the checked-in
+`crews/` and `employees/` files in sync with their counterparts under
+`foundercrew/templates/`, which `init` uses for new workspaces. Preserve
+existing crew names, employee handles, and step IDs where saved tasks rely
+on them.
 
 Design guidance for crews:
 
@@ -142,20 +173,16 @@ Design guidance for crews:
 
 ## Validating your change
 
-Before opening a PR, run the whole flow in demo mode (no API key needed):
-
-```bash
-python -m foundercrew init
-python -m foundercrew run --crew <your-crew> "A realistic test goal"
-python -m foundercrew tasks
-```
+Before opening a PR, run the whole flow in demo mode in a test workspace.
+Place your crew file under its `crews/` directory and run a realistic goal
+with `python -m foundercrew run --crew <your-crew> "A realistic test goal"`
+using that workspace's `--home`.
 
 Check that:
 
-1. The task graph matches your `flow` — parallel branches really are
-   parallel, joins really wait for both inputs.
-2. Gated steps pause, and both `approve <FC-code>` and
-   `approve <FC-code> --reject` behave sensibly.
+1. The task graph matches your `steps`, and joins wait for all dependencies.
+2. Gated steps pause. Use the printed `approve` and `reject` commands to
+   check both outcomes in separate runs.
 3. Demo outputs are labelled as demo everywhere they appear.
 4. If you touched engine code, existing crews (marketing, launch,
    research) still run end-to-end in demo mode.
@@ -168,9 +195,9 @@ files, or your local `data/` history.
 
 - [ ] Employee folders follow the format above (`IDENTITY.md`, `SOUL.md`,
       `MEMORY.md`, optional `skills/`), handles are kebab-case
-- [ ] Crew JSON validates against the schema; every handle in `employees`
-      exists, every `role` in `flow` matches an employee, every
-      `depends_on` id exists, no dependency cycles
+- [ ] Crew JSON validates. Every member has an employee folder, every step
+      owner is a crew member, and every dependency refers to an existing
+      step without introducing a cycle
 - [ ] Outward-facing steps have `"requires_approval": true`
 - [ ] Demo-mode run completed and described in the PR (goal used, graph
       produced, gate behaviour)

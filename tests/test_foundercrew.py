@@ -96,6 +96,29 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(resumed["status"], "completed")
         self.assertTrue(resumed["deliverable"])
 
+    def test_example_release_notes_crew(self):
+        shutil.copyfile(ROOT / "examples" / "release-notes-crew.json",
+                        self.home / "crews" / "release-notes.json")
+        self.assertEqual(validate_home(self.home), [])
+        provider = self.engine.provider
+        with patch.object(provider, "complete", wraps=provider.complete) as calls:
+            waiting = self.engine.run_goal("Draft release notes for CSV export",
+                                           "release-notes")
+            brief, review = waiting["steps"]
+            self.assertEqual(waiting["status"], "waiting_approval")
+            self.assertEqual((brief["id"], brief["status"]), ("brief", "completed"))
+            self.assertEqual((review["id"], review["status"]), ("review", "awaiting_approval"))
+            self.assertEqual(review["depends_on"], ["brief"])
+            self.assertIsNone(review["output"])
+            self.assertEqual(calls.call_count, 1)
+
+            completed = self.engine.approve(waiting["code"], "review")
+            self.assertEqual(completed["status"], "completed")
+            self.assertEqual(completed["steps"][1]["status"], "completed")
+            self.assertIn(brief["output"], calls.call_args_list[1].args[1])
+            self.assertEqual(completed["steps"][-1]["id"], "deliverable")
+            self.assertIn("demo mode", completed["deliverable"])
+
     def test_reject_stops_task(self):
         task = self.engine.run_goal("Plan a campaign", "research")
         self.assertEqual(task["status"], "waiting_approval")
