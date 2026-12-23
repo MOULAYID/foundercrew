@@ -340,6 +340,7 @@ function renderDetail(task){
   const steps = topoSort(Array.isArray(task.steps) ? task.steps : []);
   const stepsById = new Map(steps.map(step => [step.id, step]));
   const totals = task.totals || {};
+  const inputs = task.inputs || [];
   let graph = "";
   steps.forEach(step => {
     for (const id of step.depends_on || []){
@@ -361,6 +362,7 @@ function renderDetail(task){
         <h3>${esc(task.goal || task.code)}</h3>
         <div class="detail-meta"><span class="code">${esc(task.code)}</span> · crew ${esc(task.crew || "—")}
           ${task.created_at ? " · " + esc(String(task.created_at).replace("T"," ").slice(0,16)) : ""}</div>
+        ${inputs.length ? `<div class="detail-meta">Inputs: ${inputs.map(input => esc(input.name)).join(", ")}</div>` : ""}
       </div>
       <span class="badge ${statusClass(task.status)}">${esc(statusLabel(task.status))}</span>
     </div>

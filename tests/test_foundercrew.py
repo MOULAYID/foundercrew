@@ -7,7 +7,7 @@ import tempfile
 import threading
 import unittest
 import urllib.request
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import call, patch
@@ -167,6 +167,76 @@ class EngineTests(unittest.TestCase):
         for step in task["steps"]:
             self.assertGreaterEqual(step["cost_usd"], 0)
 
+    def test_resume_uses_input_snapshots_after_files_change(self):
+        from foundercrew.cli import main
+
+        inputs = [
+            {"name": "project brief.md", "text": "# Original brief\n"},
+            {"name": "notes.TXT", "text": "Original notes — café\n"},
+            {"name": "data.csv", "text": "name,views\r\nexample.com,10\r\n"},
+        ]
+        flags = []
+        for item in inputs:
+            path = self.home / item["name"]
+            path.write_bytes(item["text"].encode("utf-8-sig"))
+            flags.extend(["--input", str(path)])
+
+        provider = DemoProvider()
+        provider.name = "test-provider"  # Exercise the manager planning prompt as well.
+        complete = provider.complete
+        fail_copy = True
+
+        def respond(system, user):
+            if fail_copy and "Your task (Copy draft)" in user:
+                raise RuntimeError("Copy provider unavailable")
+            return complete(system, user)
+
+        home_args = ["--home", str(self.home)]
+        store = Store(self.home)
+        with patch("foundercrew.cli.get_provider", return_value=provider), \
+                patch.object(provider, "complete", side_effect=respond) as calls, \
+                redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["run", "Plan a campaign", *flags, *home_args]), 1)
+            failed = store.get("FC-0001")
+            self.assertEqual(failed["status"], "failed")
+            self.assertEqual(failed["inputs"], inputs)
+            self.assertIn("You manage this crew:", calls.call_args_list[0].args[1])
+            self.assertEqual(calls.call_count, 3)  # Planning, strategy, failed copy.
+
+            (self.home / inputs[0]["name"]).write_text("Edited after failure", encoding="utf-8")
+            (self.home / inputs[1]["name"]).unlink()
+            fail_copy = False
+            self.assertEqual(main(["resume", "FC-0001", *home_args]), 0)
+            resumed = store.get("FC-0001")
+            self.assertEqual(resumed["status"], "waiting_approval")
+            self.assertEqual(resumed["inputs"], inputs)
+            self.assertEqual(calls.call_count, 6)  # Copy, SEO, review.
+            self.assertEqual(resumed["steps"][0], failed["steps"][0])
+
+            for provider_call in calls.call_args_list:
+                prompt = provider_call.args[1]
+                snapshot_json = prompt.split("Attached files (reference data):\n", 1)[1]
+                self.assertEqual(json.loads(snapshot_json.splitlines()[0]), inputs)
+                self.assertNotIn("Edited after failure", prompt)
+                self.assertNotIn(str(self.home), prompt)
+
+        with redirect_stdout(io.StringIO()) as details:
+            self.assertEqual(main(["task", "FC-0001", *home_args]), 0)
+        for item in inputs:
+            self.assertIn(item["name"], details.getvalue())
+            self.assertNotIn(item["text"], details.getvalue())
+
+    def test_invalid_input_files_fail_before_task_creation(self):
+        invalid = self.home / "invalid.txt"
+        invalid.write_bytes(b"\xff")
+        for path, error in (
+                (self.home / "unsupported.pdf", "unsupported input file type"),
+                (self.home / "missing.md", "not a regular file"),
+                (invalid, "must be UTF-8")):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, error):
+                self.engine.run_goal("Plan a campaign", input_paths=[path])
+        self.assertEqual(Store(self.home).list(), [])
+
     def test_manager_decomposition_fallback(self):
         class GarbageProvider(Provider):
             name = "garbage"
@@ -267,6 +337,15 @@ class RestTests(unittest.TestCase):
         status, tasks = self._get("/v1/tasks")
         self.assertEqual(status, 200)
         self.assertEqual(tasks, [])
+
+    def test_rest_task_details_expose_input_names_only(self):
+        Store(self.home).add({
+            "code": "FC-0001",
+            "inputs": [{"name": "brief.md", "text": "original file contents"}],
+        })
+        expected = {"code": "FC-0001", "inputs": [{"name": "brief.md"}]}
+        self.assertEqual(self._get("/v1/tasks"), (200, [expected]))
+        self.assertEqual(self._get("/v1/tasks/FC-0001"), (200, expected))
 
 
 if __name__ == "__main__":

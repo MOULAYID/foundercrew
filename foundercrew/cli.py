@@ -3,7 +3,7 @@
     foundercrew [--home DIR] init [--crew marketing]
     foundercrew crew list | crew show <name>
     foundercrew employees
-    foundercrew run "<goal>" [--crew X] [--approve-all]
+    foundercrew run "<goal>" [--crew X] [--input PATH ...] [--approve-all]
     foundercrew tasks | task <code>
     foundercrew resume <code>
     foundercrew approve <code> [--step id] | reject <code> [--step id]
@@ -203,6 +203,9 @@ def cmd_task(args: argparse.Namespace, home: Path) -> int:
     print(f"{task['code']} — {task['goal']}")
     print(f"Crew: {task['crew']}   Status: {task['status']}   "
           f"Created: {task.get('created_at', '')}")
+    if task.get("inputs"):
+        print("Inputs: " + ", ".join(json.dumps(item["name"], ensure_ascii=False)
+                                    for item in task["inputs"]))
     totals = task.get("totals") or {}
     print(f"Tokens: {totals.get('input_tokens', 0)} in / "
           f"{totals.get('output_tokens', 0)} out   "
@@ -302,7 +305,7 @@ def _make_engine(home: Path) -> Engine:
 def cmd_run(args: argparse.Namespace, home: Path) -> int:
     engine = _make_engine(home)
     task = engine.run_goal(args.goal, crew_name=args.crew,
-                           approve_all=args.approve_all)
+                           approve_all=args.approve_all, input_paths=args.input)
     return _report_task(task)
 
 
@@ -399,6 +402,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("goal", help='the goal, e.g. "launch our waitlist page"')
     p.add_argument("--crew", default="marketing",
                    help="crew to run (default: marketing)")
+    p.add_argument("--input", action="append", default=[], metavar="PATH",
+                   help="attach a UTF-8 Markdown, text, or CSV file (repeatable)")
     p.add_argument("--approve-all", action="store_true",
                    help="skip approval gates for this run")
     p.set_defaults(func=cmd_run)

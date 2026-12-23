@@ -59,6 +59,12 @@ def _employee_summary(employee: Any) -> dict[str, Any]:
     }
 
 
+def _task_details(task: dict) -> dict:
+    if "inputs" not in task:
+        return task
+    return {**task, "inputs": [{"name": item["name"]} for item in task["inputs"]]}
+
+
 def _values(loaded: Any) -> list[Any]:
     """load_* return dicts keyed by handle/name; accept lists too."""
     if isinstance(loaded, dict):
@@ -164,7 +170,8 @@ def make_handler(home: Any):
                     ]
                     return self._json(200, employees)
                 if method == "GET" and parts == ["v1", "tasks"]:
-                    return self._json(200, Store(home_path).list())
+                    return self._json(200, [_task_details(task)
+                                            for task in Store(home_path).list()])
                 if method == "GET" and len(parts) == 3 and parts[:2] == ["v1", "tasks"]:
                     return self._get_task(parts[2])
                 if method == "POST" and parts == ["v1", "goals"]:
@@ -204,7 +211,7 @@ def make_handler(home: Any):
                 task = None
             if not task:
                 return self._error(404, f"task not found: {code}")
-            self._json(200, task)
+            self._json(200, _task_details(task))
 
         def _create_goal(self) -> None:
             data = self._read_json()
