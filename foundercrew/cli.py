@@ -234,6 +234,7 @@ def cmd_task(args: argparse.Namespace, home: Path) -> int:
             "demo": "demo template (no planning call)",
             "manager": "manager-generated plan",
             "fallback": "crew template fallback",
+            "structured_template": "crew template (configured JSON outputs)",
         }[planning["source"]]
         print(f"Planning: {source}")
         _print_attempts(planning["attempts"])

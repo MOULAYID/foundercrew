@@ -20,6 +20,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .structured import required_fields_error
+
 
 @dataclass
 class Employee:
@@ -245,6 +247,10 @@ def validate_home(home: str | Path) -> list[str]:
             depends_on = step.get("depends_on", [])
             if not isinstance(depends_on, list):
                 errors.append(f"{label}: 'depends_on' must be a list")
+            if "required_fields" in step:
+                problem = required_fields_error(step["required_fields"])
+                if problem:
+                    errors.append(f"{label}: {problem}")
 
         known = set(step_ids)
         for step in crew.steps:

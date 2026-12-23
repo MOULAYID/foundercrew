@@ -381,6 +381,73 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(stored["status"], "completed")
 
 
+class StructuredOutputTests(unittest.TestCase):
+    def setUp(self):
+        self.home = make_home()
+        self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
+        self.crew_path = self.home / "crews" / "marketing.json"
+        self.crew = json.loads(self.crew_path.read_text(encoding="utf-8"))
+        self.set_fields(["audience", "changes"])
+
+    def set_fields(self, fields):
+        self.crew["steps"][0]["required_fields"] = fields
+        self.crew_path.write_text(json.dumps(self.crew), encoding="utf-8")
+
+    def test_invalid_outputs_block_handoffs_and_valid_resume_unblocks_them(self):
+        provider = Provider()
+        valid = {"audience": None, "changes": ["CSV export"], "extra": True}
+        for reply, error in (
+                ("Raw prose", "valid JSON object"),
+                ('["audience", "changes"]', "must be a JSON object"),
+                ('{"audience": "founders"}', 'missing required fields: "changes"')):
+            with self.subTest(reply=reply):
+                engine = Engine(self.home, provider=provider)
+
+                def complete(system, user):
+                    if "Your task (Strategy brief)" in user:
+                        self.assertIn('Required JSON fields: ["audience", "changes"]', system)
+                        return provider._result(reply, system, user, 10, 5)
+                    return provider._result("Downstream draft", system, user, 10, 5)
+
+                with patch.object(provider, "complete", side_effect=complete) as calls:
+                    failed = engine.run_goal("Plan a campaign")
+                    self.assertEqual(failed["planning"]["source"], "structured_template")
+                    self.assertEqual(calls.call_count, 1)
+                    self.assertEqual(failed["status"], "failed")
+                    self.assertIn(error, failed["error"])
+                    strategy, copy = failed["steps"][:2]
+                    self.assertIsNone(strategy["output"])
+                    self.assertEqual(strategy["attempts"][0]["status"], "invalid_output")
+                    self.assertEqual(failed["totals"]["input_tokens"], 10)
+                    self.assertEqual(copy["status"], "pending")
+
+                    reply = "```json\n" + json.dumps(valid) + "\n```"
+                    resumed = Engine(self.home, provider=provider).resume(failed["code"])
+                    self.assertEqual(resumed["status"], "waiting_approval")
+                    self.assertEqual(json.loads(resumed["steps"][0]["output"]), valid)
+                    copy_prompt = calls.call_args_list[2].args[1]
+                    self.assertIn(resumed["steps"][0]["output"], copy_prompt)
+                    self.assertEqual(resumed["steps"][-1]["status"], "awaiting_approval")
+
+    def test_demo_outputs_required_fields_and_completes_after_approval(self):
+        engine = Engine(self.home, provider=DemoProvider())
+        waiting = engine.run_goal("Plan a campaign")
+        self.assertEqual(waiting["status"], "waiting_approval")
+        fields = json.loads(waiting["steps"][0]["output"])
+        self.assertEqual(set(fields), {"audience", "changes"})
+        self.assertTrue(all("demo mode" in value for value in fields.values()))
+        self.assertEqual(engine.approve(waiting["code"])["status"], "completed")
+
+    def test_invalid_required_fields_fail_before_creating_a_task(self):
+        for fields in ([], "audience", [""], ["audience", "audience"], [None]):
+            with self.subTest(fields=fields):
+                self.set_fields(fields)
+                self.assertTrue(any("required_fields" in error for error in validate_home(self.home)))
+                with self.assertRaisesRegex(ValueError, "required_fields"):
+                    Engine(self.home, provider=DemoProvider()).run_goal("Plan a campaign")
+                self.assertEqual(Store(self.home).list(), [])
+
+
 class ExportTests(unittest.TestCase):
     def setUp(self):
         self.home = make_home()

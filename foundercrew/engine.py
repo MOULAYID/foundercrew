@@ -36,6 +36,7 @@ from .loading import Crew, Employee, load_crews, load_employees
 from .providers import (Provider, ProviderError, TransientProviderError,
                         estimate_cost, get_provider)
 from .store import Store
+from .structured import FIELDS_PREFIX, required_fields_error, validate_output
 
 DELIVERABLE_STEP_ID = "deliverable"
 _RETRY_DELAYS = (1, 2)
@@ -81,6 +82,11 @@ class Engine:
         if not goal:
             raise ValueError("goal must not be empty")
         employees, crew = self._load_crew(crew_name)
+        for step in crew.steps:
+            if "required_fields" in step:
+                problem = required_fields_error(step["required_fields"])
+                if problem:
+                    raise ValueError(f"step '{step.get('id', '')}': {problem}")
 
         inputs = self._snapshot_inputs(input_paths)
         plan, planning = self._plan_steps(goal, crew, employees, inputs)
@@ -155,6 +161,8 @@ class Engine:
         template = [dict(step) for step in crew.steps]
         if self.provider.is_demo:
             return template, {"source": "demo", "attempts": []}
+        if any("required_fields" in step for step in template):
+            return template, {"source": "structured_template", "attempts": []}
         attempts: list[dict] = []
         try:
             planned = self._manager_plan(goal, crew, employees, inputs, attempts)
@@ -333,9 +341,20 @@ class Engine:
         system = self._system_prompt(employee)
         if task.get("inputs"):
             system += _INPUT_GUIDANCE
+        fields = step.get("required_fields")
+        if fields:
+            system = (FIELDS_PREFIX + json.dumps(fields, ensure_ascii=False)
+                      + "\nReturn a JSON object as the entire response.\n\n" + system)
         user = self._user_prompt(task, step, by_id)
         try:
             result = self._complete_step(task, step, system, user)
+            output = result["text"]
+            if fields:
+                try:
+                    output = validate_output(output, fields)
+                except ValueError:
+                    step["attempts"][-1]["status"] = "invalid_output"
+                    raise
         except Exception as exc:  # ProviderError or anything unexpected
             step["status"] = "failed"
             step["finished_at"] = _now()
@@ -343,7 +362,7 @@ class Engine:
             self._emit("step_failed", task, step)
             return False
 
-        step["output"] = result["text"]
+        step["output"] = output
         step["provider"] = result["provider"]
         step["model"] = result["model"]
         step["status"] = "completed"
@@ -474,6 +493,8 @@ class Engine:
         instruction = instruction.replace("{goal}", goal)
         depends_on = template.get("depends_on") or []
         return {
+            **({"required_fields": list(template["required_fields"])}
+               if "required_fields" in template else {}),
             "id": str(template.get("id") or ""),
             "title": str(template.get("title") or template.get("id") or "Step"),
             "owner": str(template.get("owner") or ""),
