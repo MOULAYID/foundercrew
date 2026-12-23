@@ -28,6 +28,8 @@ import re
 import urllib.error
 import urllib.request
 
+from .structured import FIELDS_PREFIX
+
 DEMO_LABEL = "[demo mode — connect a model for real work]"
 
 # Rough public list prices, USD per 1M tokens (input, output).
@@ -138,6 +140,11 @@ class DemoProvider(Provider):
     model = "demo"
 
     def complete(self, system: str, user: str) -> dict:
+        if system.startswith(FIELDS_PREFIX):
+            fields_line = system.partition("\n")[0]
+            fields = json.loads(fields_line.removeprefix(FIELDS_PREFIX))
+            text = json.dumps({field: f"{DEMO_LABEL} Example {field}" for field in fields})
+            return self._result(text, system, user)
         goal = _extract(r"^Goal:\s*(.+?)(?:\n\n|\nYour task|\Z)", user)
         instruction = _extract(
             r"^Your task(?:\s*\([^)]*\))?:\s*(.+?)(?:\n\nHandoffs|\n\nProduce|\Z)",

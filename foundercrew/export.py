@@ -8,7 +8,7 @@ from pathlib import Path
 
 _RUN_FIELDS = ("code", "goal", "crew", "status", "created_at", "updated_at",
                "error", "planning", "totals")
-_STEP_FIELDS = ("id", "title", "owner", "depends_on", "status", "requires_approval",
+_STEP_FIELDS = ("id", "title", "owner", "depends_on", "status", "requires_approval", "required_fields",
                 "approved", "started_at", "finished_at", "provider", "model",
                 "input_tokens", "output_tokens", "cost_usd", "attempts")
 

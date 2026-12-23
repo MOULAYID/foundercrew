@@ -102,6 +102,21 @@ Each object in `steps`:
 | `title` | string | yes | Short task title shown in the graph |
 | `depends_on` | array of strings | no | Step ids whose outputs hand off into this step |
 | `requires_approval` | boolean | no | If `true`, approval is required before the step runs |
+| `required_fields` | array of strings | no | Unique, non-blank top-level keys required in a JSON step output |
+
+### Require JSON output for a handoff
+
+Add a non-empty `required_fields` list to a step, for example
+`"required_fields": ["audience", "changes"]`, and describe the meaning of
+those fields in its instruction. The engine requires a JSON object with
+those keys and hands the validated JSON to dependent steps. Additional
+keys and any JSON value are allowed, including `null`.
+
+A crew with configured JSON outputs uses its template graph with every
+provider so the authored handoffs and approval gates are retained. Demo
+mode supplies labeled example values for the required keys. A malformed
+reply or a missing key fails the step before any dependent work runs.
+Fix the cause and use `resume <FC-code>` to try the failed step again.
 
 ### Build a two-step release notes crew
 

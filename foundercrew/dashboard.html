@@ -56,7 +56,7 @@
   .notice.ok{display:block;background:rgba(62,207,142,.1);border:1px solid rgba(62,207,142,.35);color:#b9f0d4}
   .notice.err{display:block;background:rgba(242,109,109,.1);border:1px solid rgba(242,109,109,.35);color:#ffc9c9}
   /* team */
-  .team{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+  .team{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:14px}
   .member{display:flex;gap:13px;align-items:center;padding:16px}
   .avatar{flex:0 0 auto;width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;
     font-weight:750;color:#fff;font-size:16px}
@@ -64,8 +64,8 @@
   .member .role{color:var(--muted);font-size:13px;line-height:1.35}
   .member .handle{color:var(--accent);font-size:13px}
   /* tasks layout */
-  .tasks-grid{display:grid;grid-template-columns:minmax(270px,360px) 1fr;gap:18px;align-items:start}
-  @media(max-width:820px){.tasks-grid{grid-template-columns:1fr}.tagline{margin-left:0}}
+  .tasks-grid{display:grid;grid-template-columns:minmax(270px,360px) minmax(0,1fr);gap:18px;align-items:start}
+  @media(max-width:820px){.tasks-grid{grid-template-columns:minmax(0,1fr)}.tagline{margin-left:0}}
   .task-item{width:100%;text-align:left;display:block;margin-bottom:10px;padding:14px 16px}
   .task-item.selected{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .task-item .top{display:flex;justify-content:space-between;gap:10px;align-items:center}
@@ -81,7 +81,7 @@
   /* detail + graph */
   .detail-head{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start}
   .detail-head h3{margin:0;font-size:19px;letter-spacing:-.01em}
-  .detail-meta{color:var(--muted);font-size:13.5px;margin-top:4px}
+  .detail-meta{color:var(--muted);font-size:13.5px;margin-top:4px;overflow-wrap:anywhere}
   .totals{display:flex;gap:10px;flex-wrap:wrap}
   .stat{background:#0f1219;border:1px solid var(--line);border-radius:10px;padding:8px 13px;text-align:center}
   .stat .v{font-weight:720;font-variant-numeric:tabular-nums}
@@ -335,6 +335,7 @@ function stepNode(step, task){
     </div>
     ${step.instruction ? `<div class="instr">${esc(step.instruction)}</div>` : ""}
     ${deps}
+    ${step.required_fields?.length ? `<div class="deps">Required JSON fields: ${step.required_fields.map(field => `<code>${esc(field)}</code>`).join(" ")}</div>` : ""}
     ${usageAttempts(step.attempts || [])}
     ${waiting ? `<div class="gate-note">✋ Paused for your approval${step.requires_approval ? " (approval gate)" : ""}.</div>
       <div class="actions">
@@ -362,15 +363,19 @@ function renderDetail(task){
     demo: "demo template (no planning call)",
     manager: "manager-generated plan",
     fallback: "crew template fallback",
+    structured_template: "crew template (configured JSON outputs)",
   };
   let graph = "";
   steps.forEach(step => {
     for (const id of step.depends_on || []){
       const source = stepsById.get(id);
       if (!source?.owner || !step.owner) continue;
-      const handoff = source.owner !== step.owner
-        ? `@${esc(source.owner)} hands off to @${esc(step.owner)}`
-        : `@${esc(step.owner)} continues`;
+      let handoff = `@${esc(step.owner)} continues`;
+      if (source.status !== "completed"){
+        handoff = `@${esc(step.owner)} needs output from @${esc(source.owner)}`;
+      } else if (source.owner !== step.owner){
+        handoff = `@${esc(source.owner)} hands off to @${esc(step.owner)}`;
+      }
       graph += `<div class="arrow"><span class="line"></span><span>${handoff}</span></div>`;
     }
     graph += stepNode(step, task);
@@ -397,6 +402,7 @@ function renderDetail(task){
     <div class="detail-meta">Planning: ${esc(planning
       ? planSource[planning.source] : "usage history unavailable for this task")}</div>
     ${planning ? usageAttempts(planning.attempts) : ""}
+    ${task.error ? `<p class="gate-note"><strong>Error</strong> ${esc(task.error)}</p>` : ""}
     <div class="graph">${graph}</div>
     ${task.deliverable ? `
       <div class="deliverable"><h2>📦 Deliverable</h2>
