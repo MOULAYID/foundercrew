@@ -1,0 +1,22 @@
+{
+  "name": "release-notes",
+  "description": "Prepare a release brief and review a draft announcement.",
+  "manager": "marketing-manager",
+  "members": ["marketing-manager", "strategist"],
+  "steps": [
+    {
+      "id": "brief",
+      "title": "Release brief",
+      "owner": "strategist",
+      "instruction": "For {goal}, write a release brief covering the audience, confirmed changes, and open questions."
+    },
+    {
+      "id": "review",
+      "title": "Announcement review",
+      "owner": "marketing-manager",
+      "instruction": "Use the Release brief handoff to prepare a draft announcement for the founder's review. Flag any unverified claims.",
+      "depends_on": ["brief"],
+      "requires_approval": true
+    }
+  ]
+}
