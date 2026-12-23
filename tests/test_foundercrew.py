@@ -7,8 +7,10 @@ import tempfile
 import threading
 import unittest
 import urllib.request
+from contextlib import redirect_stdout
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import call, patch
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -17,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from foundercrew.engine import Engine
 from foundercrew.loading import load_crews, load_employees, validate_home
-from foundercrew.providers import DemoProvider, Provider, get_provider
+from foundercrew.providers import DemoProvider, Provider, TransientProviderError, get_provider
 from foundercrew.store import Store
 
 
@@ -100,6 +102,61 @@ class EngineTests(unittest.TestCase):
         rejected = self.engine.reject(task["code"])
         self.assertEqual(rejected["status"], "rejected")
         self.assertFalse(rejected["deliverable"])
+
+    def test_resume_reuses_completed_handoff_and_keeps_approval_gates(self):
+        from foundercrew.cli import main
+
+        crew_file = self.home / "crews" / "marketing.json"
+        crew = json.loads(crew_file.read_text(encoding="utf-8"))
+        copy_step = next(step for step in crew["steps"] if step["id"] == "copy")
+        copy_step["requires_approval"] = True
+        crew_file.write_text(json.dumps(crew), encoding="utf-8")
+
+        provider = DemoProvider()
+        complete = provider.complete
+        outage = True
+
+        def respond(system, user):
+            if outage and "Your task (Copy draft)" in user:
+                raise TransientProviderError("HTTP 503 Service Unavailable")
+            return complete(system, user)
+
+        with patch.object(provider, "complete", side_effect=respond) as calls, \
+                patch("foundercrew.engine.sleep") as backoff:
+            engine = Engine(self.home, provider=provider)
+            task = engine.run_goal("Plan a campaign", "marketing")
+            code = task["code"]
+            self.assertEqual(task["status"], "waiting_approval")
+            self.assertEqual(calls.call_count, 1)
+
+            failed = engine.approve(code, "copy")
+            self.assertEqual(failed["status"], "failed")
+            self.assertEqual(calls.call_count, 4)
+            self.assertEqual(backoff.call_args_list, [call(1), call(2)])
+            original_brief = failed["steps"][0]
+
+            outage = False
+            with patch("foundercrew.cli.get_provider", return_value=provider), \
+                    redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["resume", code, "--home", str(self.home)]), 0)
+            resumed = Store(self.home).get(code)
+            steps = {step["id"]: step for step in resumed["steps"]}
+            self.assertEqual(resumed["status"], "waiting_approval")
+            self.assertIsNone(resumed["error"])
+            self.assertEqual(steps["strategy"], original_brief)
+            self.assertEqual(steps["copy"]["status"], "completed")
+            self.assertTrue(steps["copy"]["approved"])
+            self.assertIn(original_brief["output"], calls.call_args_list[4].args[1])
+            self.assertEqual(calls.call_count, 7)
+            self.assertEqual(steps["publish-pack"]["status"], "awaiting_approval")
+            self.assertIsNone(steps["publish-pack"]["output"])
+            with self.assertRaisesRegex(ValueError, "is not failed"):
+                engine.resume(code)
+
+            completed = engine.approve(code, "publish-pack")
+            self.assertEqual(completed["status"], "completed")
+            self.assertTrue(completed["deliverable"])
+            self.assertEqual(calls.call_count, 9)
 
     def test_cost_tracking_non_negative(self):
         task = self.engine.run_goal("Research pricing", "research",

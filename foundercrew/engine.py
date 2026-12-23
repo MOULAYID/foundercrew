@@ -23,15 +23,18 @@ from __future__ import annotations
 
 import json
 import re
+from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
+from time import sleep
 from typing import Callable
 
 from .loading import Crew, Employee, load_crews, load_employees
-from .providers import Provider, get_provider
+from .providers import Provider, TransientProviderError, get_provider
 from .store import Store
 
 DELIVERABLE_STEP_ID = "deliverable"
+_RETRY_DELAYS = (1, 2)
 
 
 def _now() -> str:
@@ -91,6 +94,21 @@ class Engine:
         task["status"] = "running"
         self._persist(task)
         self._emit("step_approved", task, step)
+        return self._execute(task, crew, employees, approve_all=False)
+
+    def resume(self, code: str) -> dict:
+        """Retry the failed step of a saved task without replanning."""
+        previous, crew, employees = self._load_task(code)
+        if previous["status"] != "failed":
+            raise ValueError(
+                f"{previous['code']} is not failed (status: {previous['status']})")
+        task = deepcopy(previous)
+        failed = next((step for step in task["steps"] if step["status"] == "failed"), None)
+        if failed is None:
+            raise ValueError(f"{task['code']} has no failed step to resume")
+        failed.update(status="pending", started_at=None, finished_at=None)
+        task.update(status="running", error=None, updated_at=_now())
+        self.store.update(task, expected=previous)
         return self._execute(task, crew, employees, approve_all=False)
 
     def reject(self, code: str, step_id: str | None = None) -> dict:
@@ -290,7 +308,7 @@ class Engine:
         system = self._system_prompt(employee)
         user = self._user_prompt(task, step, by_id)
         try:
-            result = self.provider.complete(system, user)
+            result = self._complete_step(task, step, system, user)
         except Exception as exc:  # ProviderError or anything unexpected
             step["status"] = "failed"
             step["finished_at"] = _now()
@@ -310,6 +328,15 @@ class Engine:
         self._persist(task)
         self._emit("step_completed", task, step)
         return True
+
+    def _complete_step(self, task: dict, step: dict, system: str, user: str) -> dict:
+        for delay in _RETRY_DELAYS:
+            try:
+                return self.provider.complete(system, user)
+            except TransientProviderError:
+                self._emit("step_retrying", task, step)
+                sleep(delay)
+        return self.provider.complete(system, user)
 
     # ------------------------------------------------------------------
     # Prompts

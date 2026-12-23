@@ -226,11 +226,18 @@ approve a gated step — the same task graph, the same approval gates.
 | `python -m foundercrew init` | Initialise the workspace: crews, employees, local data |
 | `python -m foundercrew run --crew <crew> "<goal>"` | Give a goal to a crew's manager and run the graph |
 | `python -m foundercrew tasks` | List tasks: codes, owners, status, cost |
+| `python -m foundercrew resume <FC-code>` | Retry a failed step in a saved task |
 | `python -m foundercrew approve <FC-code>` | Approve a gated task (`--reject` to send it back) |
 | `python -m foundercrew serve` | Start the local dashboard |
 | `python -m foundercrew mcp` | Start the MCP server (stdio) for editor clients |
 
 Run any command with `--help` for its options.
+
+FounderCrew retries temporary provider errors twice, after one and two seconds.
+If a step still fails, fix the underlying problem and run `python -m foundercrew
+resume <FC-code>` in the same workspace. Completed steps and their handoffs are
+reused. A step you already approved stays approved, and any later unapproved
+gate still pauses the run.
 
 ## REST API
 

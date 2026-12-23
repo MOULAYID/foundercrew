@@ -13,6 +13,7 @@ import os
 import re
 import tempfile
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 _CODE_RE = re.compile(r"^FC-(\d+)$", re.IGNORECASE)
@@ -25,6 +26,22 @@ class Store:
         self.home = Path(home)
         self.path = self.home / "data" / "tasks.json"
         self._lock = threading.Lock()
+
+    @contextmanager
+    def _write_lock(self):
+        """Serialize read-modify-write operations across processes."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._lock, self.path.with_suffix(".lock").open("a+b") as lock:
+            if os.name == "nt":
+                import msvcrt
+
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            yield  # Closing the file releases the lock, including on failure.
 
     # -- raw load/save -----------------------------------------------------
 
@@ -74,7 +91,7 @@ class Store:
         The counter is persisted immediately so codes are never reused,
         even if the process exits before the task itself is added.
         """
-        with self._lock:
+        with self._write_lock():
             data = self.load()
             highest = data["counter"]
             for task in data["tasks"]:
@@ -88,7 +105,7 @@ class Store:
 
     def add(self, task: dict) -> dict:
         """Append *task* (replacing any existing task with the same code)."""
-        with self._lock:
+        with self._write_lock():
             data = self.load()
             code = str(task.get("code", ""))
             data["tasks"] = [t for t in data["tasks"]
@@ -108,17 +125,24 @@ class Store:
                 return copy.deepcopy(task)
         return None
 
-    def update(self, task: dict) -> dict:
+    def update(self, task: dict, *, expected: dict | None = None) -> dict:
         """Replace the stored task with the same code, keeping its position
-        in creation order (adds it at the end if absent)."""
-        with self._lock:
+        in creation order (adds it at the end if absent).
+
+        If supplied, *expected* must match the stored task before replacement.
+        """
+        with self._write_lock():
             data = self.load()
             code = str(task.get("code", ""))
             for index, existing in enumerate(data["tasks"]):
                 if isinstance(existing, dict) and existing.get("code") == code:
+                    if expected is not None and existing != expected:
+                        raise ValueError(f"{code} changed; check its current status")
                     data["tasks"][index] = copy.deepcopy(task)
                     break
             else:
+                if expected is not None:
+                    raise ValueError(f"task '{code}' not found")
                 data["tasks"].append(copy.deepcopy(task))
                 match = _CODE_RE.match(code)
                 if match:
